@@ -5,7 +5,7 @@ Kullanıcıyla her zaman **Türkçe** konuş. Proje 2026-11-15'te `~/Projeler/te
 ## Bileşenler
 | Klasör | Ne | Not |
 |---|---|---|
-| `electron/`, `src/` | Masaüstü uygulaması (Electron + React/Vite) | Canlı v1.1.16 (2026-11-16). Supabase'e doğrudan bağlanır (`electron/config.js`, git'te yok). |
+| `electron/`, `src/` | Masaüstü uygulaması (Electron + React/Vite) | Canlı v1.1.18 (2026-11-17). Supabase'e doğrudan bağlanır (`electron/config.js`, git'te yok). |
 | `android/tv` | Sita Yapı TV (Android TV, Compose) — ofis TV'sindeki Mi Box | tv-v1.0.2 yayında (2026-11-16, eşleştirme + özel kanal). |
 | `ios/App/App` | Mobil iOS (SwiftUI, iOS 26+) | Taslak, mağazada değil. |
 | `android/app` | Mobil Android (Compose, minSdk 26) | Taslak, mağazada değil. |
