@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sita Yapı Gizlilik Politikası</title>
+<style>
+  :root { --bg:#f7f8fa; --fg:#1c2430; --muted:#5b6573; --card:#fff; --line:#e3e7ec; --accent:#2f8f8a; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#111418; --fg:#e8ecf0; --muted:#9aa4b0; --card:#1a1f25; --line:#2a313a; --accent:#5cc2bb; } }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  main { max-width:760px; margin:0 auto; padding:32px 16px 64px; }
+  h1 { font-size:1.7rem; margin:0 0 4px; }
+  h2 { font-size:1.15rem; margin:32px 0 8px; color:var(--accent); }
+  .meta { color:var(--muted); font-size:.9rem; margin-bottom:24px; }
+  .lang { float:right; font-size:.9rem; }
+  a { color:var(--accent); }
+  ul { padding-left:1.2rem; }
+  section { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:4px 20px 16px; margin-top:16px; }
+  hr { border:0; border-top:1px solid var(--line); margin:48px 0; }
+</style>
+</head>
+<body>
+<main>
+<a class="lang" href="#en">English</a>
+<h1>Sita Yapı Gizlilik Politikası</h1>
+<div class="meta">Son güncelleme: 9 Aralık 2026</div>
+
+<p>Bu politika, <strong>SİTA BÜRO VE İNŞAAT MALZEMELERİ LTD. ŞTİ.</strong> ("Sita Yapı", "biz") tarafından geliştirilen <strong>Sita Yapı</strong> mobil uygulamasının (iOS ve Android) hangi verileri nasıl işlediğini açıklar. Uygulama yalnız Sita Yapı çalışanlarının kullanımı içindir. Hesaplar şirket yöneticisi tarafından açılır, uygulama içinden herkese açık kayıt yapılamaz.</p>
+
+<section>
+<h2>1. İşlenen veriler</h2>
+<ul>
+  <li><strong>Çalışan hesabı:</strong> ad, kullanıcı rolü, isteğe bağlı profil fotoğrafı ve şifre. Şifre şifrelenmiş (hash) olarak saklanır.</li>
+  <li><strong>İş kayıtları:</strong> çalışanların uygulamaya girdiği müşteri adı, telefon numarası, adres, arıza açıklaması, randevu, teklif, stok ve tahsilat bilgileri.</li>
+  <li><strong>Uygulama içi mesajlar:</strong> çalışanlar arasında gönderilen mesajlar ve okundu bilgisi.</li>
+  <li><strong>Bildirim anahtarı:</strong> cihazınıza bildirim gönderebilmek için Apple ya da Google'ın verdiği cihaz anahtarı.</li>
+</ul>
+</section>
+
+<section>
+<h2>2. Cihazda kalan ve toplanmayan veriler</h2>
+<ul>
+  <li><strong>Kamera</strong> yalnız barkod okutmak için kullanılır. Görüntü cihazda işlenir, kaydedilmez ve gönderilmez.</li>
+  <li><strong>Face ID / parmak izi</strong> doğrulaması tamamen cihazınızda yapılır. Biyometrik veriniz bize ulaşmaz.</li>
+  <li><strong>Fotoğraflar:</strong> yalnız profil fotoğrafı olarak sizin seçtiğiniz görsel yüklenir.</li>
+  <li>Cihazınızın <strong>konumu toplanmaz</strong>. Uygulamada reklam, reklam takibi ya da üçüncü taraf analiz aracı <strong>yoktur</strong>.</li>
+</ul>
+</section>
+
+<section>
+<h2>3. Verilerin kullanım amacı</h2>
+<p>Veriler yalnız şirketin iç işleri için kullanılır: servis randevularını planlamak, rota oluşturmak, stok ve teklif takibi, çalışanlar arası iletişim ve iş bildirimleri. Veriler satılmaz ve pazarlama için kullanılmaz.</p>
+</section>
+
+<section>
+<h2>4. Hizmet sağlayıcılar ve yurt dışına aktarım</h2>
+<p>Uygulamanın çalışması için aşağıdaki hizmet sağlayıcılar kullanılır. Bu sağlayıcıların sunucuları Türkiye dışında bulunabilir.</p>
+<ul>
+  <li><strong>Supabase:</strong> veritabanı ve dosya saklama.</li>
+  <li><strong>Render:</strong> uygulamanın bağlandığı sunucu.</li>
+  <li><strong>Apple (APNs) ve Google Firebase Cloud Messaging:</strong> bildirimlerin gönderilmesi.</li>
+  <li><strong>Google Haritalar:</strong> müşteri adresinin haritada gösterilmesi ve rota hesabı. Yalnız adres bilgisi gönderilir.</li>
+  <li><strong>Google Gemini:</strong> randevudaki arıza açıklamasının otomatik sınıflandırılması. Yalnız açıklama metni gönderilir.</li>
+</ul>
+</section>
+
+<section>
+<h2>5. Saklama süresi ve güvenlik</h2>
+<p>Veriler, iş ilişkisi ve yasal saklama yükümlülükleri sürdüğü müddetçe saklanır. Tüm bağlantılar şifrelidir (HTTPS). Uygulamaya giriş oturum anahtarıyla korunur ve bu anahtar cihazın güvenli deposunda (iOS Keychain / Android Keystore) tutulur.</p>
+</section>
+
+<section>
+<h2>6. Haklarınız (KVKK)</h2>
+<p>6698 sayılı Kişisel Verilerin Korunması Kanunu'nun 11. maddesi kapsamındaki haklarınızı kullanabilirsiniz: verilerinize erişim, düzeltme, silme ve işlemeye itiraz. Hesabınızın ve verilerinizin silinmesi dahil tüm talepleriniz için bize aşağıdaki adresten ulaşabilirsiniz.</p>
+</section>
+
+<section>
+<h2>7. İletişim</h2>
+<p>SİTA BÜRO VE İNŞAAT MALZEMELERİ LTD. ŞTİ.<br>
+E-posta: <a href="mailto:emreklc@outlook.com">emreklc@outlook.com</a></p>
+</section>
+
+<hr id="en">
+
+<h1>Sita Yapı Privacy Policy</h1>
+<div class="meta">Last updated: December 9, 2026</div>
+
+<p>This policy explains how the <strong>Sita Yapı</strong> mobile app (iOS and Android), developed by <strong>SITA BURO VE INSAAT MALZEMELERI LTD. STI.</strong> ("Sita Yapı", "we"), handles data. The app is for Sita Yapı employees only. Accounts are created by a company administrator, and there is no public sign-up.</p>
+
+<section>
+<h2>1. Data we process</h2>
+<ul>
+  <li><strong>Employee account:</strong> name, role, optional profile photo and a password. The password is stored hashed.</li>
+  <li><strong>Business records</strong> entered by employees: customer name, phone number, address, issue description, appointments, quotes, stock and payment records.</li>
+  <li><strong>In-app messages</strong> between employees, with read status.</li>
+  <li><strong>Push token</strong> issued by Apple or Google so the app can receive notifications.</li>
+</ul>
+</section>
+
+<section>
+<h2>2. Data that stays on your device or is not collected</h2>
+<ul>
+  <li>The <strong>camera</strong> is used only to scan barcodes. Images are processed on the device and are never stored or sent.</li>
+  <li><strong>Face ID / fingerprint</strong> checks happen entirely on your device. We never receive biometric data.</li>
+  <li><strong>Photos:</strong> only the image you choose as your profile photo is uploaded.</li>
+  <li>We do <strong>not</strong> collect device location. The app has <strong>no</strong> advertising, ad tracking or third-party analytics.</li>
+</ul>
+</section>
+
+<section>
+<h2>3. Purpose</h2>
+<p>We use the data only for internal operations: scheduling service appointments, planning routes, tracking stock and quotes, team messaging and work notifications. We never sell the data or use it for marketing.</p>
+</section>
+
+<section>
+<h2>4. Service providers and international transfer</h2>
+<p>The app relies on the following service providers. Their servers may be located outside Türkiye.</p>
+<ul>
+  <li><strong>Supabase:</strong> database and file storage.</li>
+  <li><strong>Render:</strong> the application server.</li>
+  <li><strong>Apple (APNs) and Google Firebase Cloud Messaging:</strong> notification delivery.</li>
+  <li><strong>Google Maps:</strong> showing customer addresses on a map and route calculation. Only the address is sent.</li>
+  <li><strong>Google Gemini:</strong> automatic categorization of the appointment issue description. Only the description text is sent.</li>
+</ul>
+</section>
+
+<section>
+<h2>5. Retention and security</h2>
+<p>We keep data for as long as the business relationship and any legal retention obligations require. All connections are encrypted (HTTPS). Sign-in is protected by a session token stored in the device's secure storage (iOS Keychain / Android Keystore).</p>
+</section>
+
+<section>
+<h2>6. Your rights</h2>
+<p>Under Turkish data protection law (KVKK, Law No. 6698), you have the right to access, correct or delete your data and to object to its processing. Contact us at the address below for any request, including deletion of your account and data.</p>
+</section>
+
+<section>
+<h2>7. Contact</h2>
+<p>SITA BURO VE INSAAT MALZEMELERI LTD. STI.<br>
+Email: <a href="mailto:emreklc@outlook.com">emreklc@outlook.com</a></p>
+</section>
+</main>
+</body>
+</html>
