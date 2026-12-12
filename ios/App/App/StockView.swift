@@ -269,6 +269,12 @@ struct StockItemDetailView: View {
     // burada sadece tekil (ve artık güncellenmeyen) "current.depotId" alanı
     // okunuyordu, gerçek dağılım hiç gösterilmiyordu.
     @State private var depotRows: [StockItemDepot] = []
+    // Ekranda yapılan her değişiklikte artar. Arka planda yavaş gelen eski bir
+    // yanıt (kart açılırken istenen güncel hâl) sonradan eklenen barkodun /
+    // kaydedilen düzenlemenin ÜSTÜNE yazmasın (2026-12-12: "Barkod Ekle" ses
+    // veriyor ama barkod ekrana gelmiyordu; veritabanına kaydediliyordu).
+    @State private var localChanges = 0
+    @State private var didInitialLoad = false
     @State private var showTransfer = false
     // Ürün sayfasında "Son İşlem" artık AÇIK gösterilmiyor — kullanıcı bunu
     // gürültülü buldu, yerine bir "info" butonu + detaylı geçmiş sayfası var.
@@ -427,6 +433,7 @@ struct StockItemDetailView: View {
         .sheet(isPresented: $showEdit) {
             NavigationStack {
                 StockEditView(item: current, depots: depots, onSaved: { updated in
+                    localChanges += 1
                     current = updated
                     appState.addRecentStock(updated)
                     // Kartta depo dağılımı da hemen güncellensin (eskiden yalnız
@@ -473,28 +480,40 @@ struct StockItemDetailView: View {
         .sheet(isPresented: $showTransfer) {
             NavigationStack {
                 StockTransferView(item: current, depots: depots, onDone: { updated in
+                    localChanges += 1
                     current = updated
                     appState.addRecentStock(updated)
                     Task { await loadDepotRows() }
                 })
             }
         }
-        .task { await loadDepotRows() }
-        .task { await refreshCurrent() }
-        .task { appState.addRecentStock(current) }
+        .task {
+            // Okuyucu penceresi kapanınca tekrar çalışıp ekranı eski hâle döndürmesin.
+            guard !didInitialLoad else { return }
+            didInitialLoad = true
+            appState.addRecentStock(current)
+            async let rows: Void = loadDepotRows()
+            async let item: Void = refreshCurrent()
+            _ = await (rows, item)
+        }
     }
 
     /// Liste/önbellekten gelen kopya eski olabilir (başka cihazdan barkod/adet
     /// değişmiş olabilir) — sayfa açılınca ürünün güncel hâlini sunucudan al.
     private func refreshCurrent() async {
+        let startedAt = localChanges
         if let fresh: StockItem = try? await APIClient.shared.get("/stock/\(current.id)") {
+            guard startedAt == localChanges else { return } // bu sırada ekranda değişiklik yapıldı
             current = fresh
             await StockCache.shared.upsert(fresh)
         }
     }
 
     private func loadDepotRows() async {
-        depotRows = (try? await APIClient.shared.get("/stock/\(current.id)/depots")) ?? []
+        let startedAt = localChanges
+        let rows: [StockItemDepot] = (try? await APIClient.shared.get("/stock/\(current.id)/depots")) ?? []
+        guard startedAt == localChanges else { return }
+        depotRows = rows
     }
 
     /// Barkodu olmayan ürünlere kamerayla hızlıca yeni barkod atamak için —
@@ -510,12 +529,15 @@ struct StockItemDetailView: View {
                 return
             }
             struct Body: Encodable { let barcode: String; let actingUserId: String }
-            let updated: StockItem = try await APIClient.shared.put(
+            var updated: StockItem = try await APIClient.shared.put(
                 "/stock/\(current.id)",
                 body: Body(barcode: code, actingUserId: appState.currentUser?.id ?? "")
             )
+            if (updated.barcode ?? "").isEmpty { updated.barcode = code } // kaydedildi; ekranda mutlaka görünsün
+            localChanges += 1
             current = updated
             await StockCache.shared.upsert(updated)
+            appState.addRecentStock(updated)
             ScanSound.ok()
         } catch {
             barcodeErrorMessage = error.turkishMessage
