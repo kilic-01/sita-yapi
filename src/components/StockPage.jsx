@@ -156,6 +156,7 @@ export default function StockPage({ stockItems, onSaved, depots = [], initialSea
   const [editingId, setEditingId] = useState(null);
   const [editDraft, setEditDraft] = useState(null);
   const editOriginalRef = useRef(null); // düzenleme açıldığındaki hâl (yalnız değişenleri göndermek için)
+  const [addError, setAddError] = useState("");
   const [newItem, setNewItem] = useState({
     code: "",
     name: "",
@@ -165,6 +166,16 @@ export default function StockPage({ stockItems, onSaved, depots = [], initialSea
     imageUrl: "",
     barcode: "",
   });
+  // Var olan ürün yeniden açılmasın / barkod iki ürüne verilmesin (2026-12-12).
+  const addDuplicate = useMemo(() => {
+    const c = newItem.code.trim().toLowerCase();
+    const b = newItem.barcode.trim();
+    const sameCode = c && stockItems.find((s) => (s.code || "").trim().toLowerCase() === c);
+    if (sameCode) return `Bu ürün zaten kayıtlı: ${sameCode.code} — ${sameCode.name || ""}. Yeni ürün açmak yerine listeden bu ürünü düzenleyin.`;
+    const sameBarcode = b && stockItems.find((s) => (s.barcode || "") === b);
+    if (sameBarcode) return `Bu barkod başka bir üründe kayıtlı: ${sameBarcode.code} — ${sameBarcode.name || ""}.`;
+    return "";
+  }, [newItem.code, newItem.barcode, stockItems]);
   // Yeni ürün de ilk eklenişte birden fazla depoya dağıtılabilsin diye
   // (ör. hem dükkan hem şantiye), tek bir "depotId"/"quantity" alanı
   // yerine Düzenle penceresiyle aynı satır listesi editörü kullanılıyor.
@@ -310,8 +321,11 @@ export default function StockPage({ stockItems, onSaved, depots = [], initialSea
 
   async function handleAddItem(e) {
     e.preventDefault();
-    if (!newItem.code.trim()) return;
-    const saved = await window.api.addStockItem(
+    if (!newItem.code.trim() || addDuplicate) return;
+    setAddError("");
+    let saved;
+    try {
+    saved = await window.api.addStockItem(
       {
         code: newItem.code.trim(),
         name: newItem.name.trim(),
@@ -326,6 +340,11 @@ export default function StockPage({ stockItems, onSaved, depots = [], initialSea
       },
       currentUser?.id
     );
+    } catch (err) {
+      // Sunucu da çift kaydı reddeder (aynı kod / başka üründe kayıtlı barkod).
+      setAddError(String(err?.message || "Ürün eklenemedi.").replace(/^Error invoking remote method '[^']+':\s*(Error:\s*)?/, ""));
+      return;
+    }
     onSaved([...stockItems, saved]);
     setNewItem({
       code: "",
@@ -648,10 +667,15 @@ export default function StockPage({ stockItems, onSaved, depots = [], initialSea
               </p>
               <DepotRowsEditor rows={newDepotRows} ops={newDepotOps} depots={depots} unit={newItem.unit} />
             </div>
-            <button className="primary" type="submit">
+            <button className="primary" type="submit" disabled={Boolean(addDuplicate)}>
               Ekle
             </button>
           </form>
+          {(addDuplicate || addError) && (
+            <p className="error" style={{ marginTop: "-0.75rem", marginBottom: "1rem", color: "var(--danger)" }}>
+              ⚠ {addDuplicate || addError}
+            </p>
+          )}
         </div>
       </div>
 
