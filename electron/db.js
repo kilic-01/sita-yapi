@@ -1035,6 +1035,13 @@ function isMissingColumnError(error, columnName) {
   return Boolean(error?.message?.includes(`'${columnName}'`) && error.message.includes("schema cache"));
 }
 
+// B2B modülü (electron/b2b.js) aynı Supabase istemcisini kullanır — ayrı bir
+// bağlantı açmasın diye. initDb()'den sonra çağrılmalı.
+export function getSupabaseClient() {
+  if (!supabase) throw new Error("Veritabanı henüz başlatılmadı.");
+  return supabase;
+}
+
 export async function requireAdmin(actingUserId, actionLabel) {
   const { data: actingUser } = await supabase
     .from("users")
@@ -1391,7 +1398,7 @@ export async function addPartCheckout(input) {
   // Mutabakat yapılınca (reconcilePartCheckout) sadece GERÇEKTEN
   // kullanılmayıp iade edilen kısım AYNI depoya geri eklenir — bu yüzden
   // depotId aşağıda partCheckouts satırına da kaydediliyor.
-  await deductStockItemDepotQuantity(input.stockItemId, input.depotId, qty, input.actingUserId, { reason: "zimmetlendi" });
+  await deductStockItemDepotQuantity(input.stockItemId, input.depotId, qty, input.actingUserId, { reason: "zimmetlendi", strict: true });
 
   const row = {
     id: uuid(),
@@ -1705,7 +1712,7 @@ export function getDepots() {
   return selectAll("depots");
 }
 
-async function getDepotById(id) {
+export async function getDepotById(id) {
   const { data } = await supabase.from("depots").select("*").eq("id", id).maybeSingle();
   return data;
 }
@@ -1913,19 +1920,41 @@ export async function removeStockItemDepot(stockItemId, depotId, actingUserId) {
 // satış/zimmet kaynaklı HER düşüm miktarı (ve updatedAt) sessizce değişiyor
 // ama geçmişte hiç görünmüyordu. transferStockItemDepot kendi tek birleşik
 // mesajını zaten logladığı için oradan skipActivityLog:true ile çağrılır.
+// opts.strict (2026-12-12): stok yetmiyorsa SESSİZCE 0'a indirmek yerine hata
+// verir (satış/zimmet). Yazma "oku-değiştir-yaz" değil: miktar, okunduğu
+// değerle hâlâ aynıysa güncellenir; arada başka bir işlem değiştirdiyse yeniden
+// okunup tekrar denenir — aynı anda yapılan iki satış birbirini ezmez.
 export async function deductStockItemDepotQuantity(stockItemId, depotId, amount, actingUserId, opts = {}) {
-  const { data: existing } = await supabase
-    .from("stockItemDepots")
-    .select("*")
-    .eq("stockItemId", stockItemId)
-    .eq("depotId", depotId)
-    .maybeSingle();
-  const current = Number(existing?.quantity) || 0;
   const amt = Number(amount) || 0;
-  const next = Math.max(0, current - amt);
-  if (existing) {
-    const { error } = await supabase.from("stockItemDepots").update({ quantity: next }).eq("id", existing.id);
+  let existing = null;
+  let current = 0;
+  let next = 0;
+  for (let attempt = 0; attempt < 5; attempt++) {
+    ({ data: existing } = await supabase
+      .from("stockItemDepots")
+      .select("*")
+      .eq("stockItemId", stockItemId)
+      .eq("depotId", depotId)
+      .maybeSingle());
+    current = Number(existing?.quantity) || 0;
+    if (opts.strict && amt > 0 && current < amt) {
+      const [item, depot] = await Promise.all([getStockItemById(stockItemId), getDepotById(depotId)]);
+      throw new Error(`"${item?.code || ""}" için ${depot?.name || "seçilen depo"} deposunda yeterli stok yok (mevcut ${current}, istenen ${amt}).`);
+    }
+    next = Math.max(0, current - amt);
+    if (!existing) break;
+    const { data: changed, error } = await supabase
+      .from("stockItemDepots")
+      .update({ quantity: next })
+      .eq("id", existing.id)
+      .eq("quantity", existing.quantity)
+      .select("id");
     if (error) throw new Error(error.message);
+    if (changed?.length) break;
+    if (attempt === 4) throw new Error("Stok aynı anda başka bir işlemle değişti, lütfen tekrar deneyin.");
+  }
+  if (existing) {
+    // güncellendi (yukarıda)
   } else {
     const { error } = await supabase
       .from("stockItemDepots")

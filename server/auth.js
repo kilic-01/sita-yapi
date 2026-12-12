@@ -65,12 +65,46 @@ function verifyToken(token) {
   const given = Buffer.from(signature);
   if (expected.length !== given.length || !crypto.timingSafeEqual(expected, given)) return null;
   try {
-    const { uid, exp } = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
-    if (!uid || typeof exp !== "number" || exp < Date.now()) return null;
+    const { uid, exp, k } = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
+    // Bayi (B2B) anahtarı çalışan oturumu yerine geçemez.
+    if (k || !uid || typeof exp !== "number" || exp < Date.now()) return null;
     return uid;
   } catch {
     return null;
   }
+}
+
+// ---------- B2B bayi anahtarı ----------
+// Çalışan anahtarından ayrı tür ("k":"d"): bayi anahtarı /api'ye, çalışan
+// anahtarı /b2b-api'ye giremez. Süre daha kısa (bayi paylaşılan bilgisayardan
+// girebilir).
+const DEALER_TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 gün
+
+export function issueDealerToken(dealerId) {
+  const payload = Buffer.from(JSON.stringify({ did: dealerId, k: "d", exp: Date.now() + DEALER_TOKEN_TTL_MS })).toString("base64url");
+  return `${payload}.${sign(payload)}`;
+}
+
+/** Geçerli bir bayi anahtarıysa bayi id'si, değilse null. */
+export function verifyDealerToken(token) {
+  if (typeof token !== "string") return null;
+  const [payload, signature] = token.split(".");
+  if (!payload || !signature) return null;
+  const expected = Buffer.from(sign(payload));
+  const given = Buffer.from(signature);
+  if (expected.length !== given.length || !crypto.timingSafeEqual(expected, given)) return null;
+  try {
+    const { did, k, exp } = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
+    if (k !== "d" || !did || typeof exp !== "number" || exp < Date.now()) return null;
+    return did;
+  } catch {
+    return null;
+  }
+}
+
+/** Çalışan anahtarını doğrular (test ve B2B rotaları için dışa açık). */
+export function verifyStaffToken(token) {
+  return verifyToken(token);
 }
 
 let usersCache = { at: 0, ids: new Set() };

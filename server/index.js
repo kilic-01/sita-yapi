@@ -12,6 +12,8 @@ import * as config from "../electron/config.js";
 import * as db from "../electron/db.js";
 import * as handlers from "../electron/handlers.js";
 import { requireAuth, issueToken, loginBlocked, recordLoginResult, securityHeaders } from "./auth.js";
+import * as b2b from "../electron/b2b.js";
+import { createB2bRouter, forgetDealer } from "./b2b.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const IS_PRODUCTION = process.env.NODE_ENV === "production";
@@ -41,8 +43,85 @@ app.use(securityHeaders);
 // Masaüstü bu sınırı hiç görmüyordu çünkü IPC üzerinden direkt çalışıyor,
 // sadece HTTP'den geçen mobil istemciler etkileniyordu.
 app.use(express.json({ limit: "5mb" }));
+// B2B henüz TASLAK (2026-12-12): canlıda (production) B2B_ENABLED=1 verilmedikçe
+// hiçbir B2B adresi (bayi API'si, yönetim uçları, web sayfaları) yanıt vermez.
+const B2B_ENABLED = !IS_PRODUCTION || process.env.B2B_ENABLED === "1";
+app.use((req, res, next) => {
+  if (B2B_ENABLED) return next();
+  const p = req.path;
+  if (req.hostname?.startsWith("b2b.") || p === "/b2b" || p.startsWith("/b2b/") || p.startsWith("/b2b-api") || p.startsWith("/api/b2b")) {
+    return res.status(404).json({ message: "Bulunamadı." });
+  }
+  next();
+});
+// B2B bayi API'si (b2b.sitayapi.com) — kendi oturum türüyle, /api'den ayrı.
+app.use("/b2b-api", createB2bRouter());
 // Giriş hariç bütün /api istekleri imzalı oturum anahtarı ister (bkz. auth.js).
 app.use("/api", requireAuth);
+
+// ---------- B2B yönetimi (Sita Yapı çalışanları; yetki b2b.js'de: yönetici) ----------
+app.get("/api/b2b/dealers", async (_req, res, next) => {
+  try {
+    res.json(await b2b.listDealers());
+  } catch (err) {
+    next(err);
+  }
+});
+app.post("/api/b2b/dealers", async (req, res, next) => {
+  try {
+    res.json(await b2b.addDealer(req.body, req.authUserId));
+  } catch (err) {
+    next(err);
+  }
+});
+app.put("/api/b2b/dealers/:id", async (req, res, next) => {
+  try {
+    const dealer = await b2b.updateDealer(req.params.id, req.body, req.authUserId);
+    forgetDealer(req.params.id);
+    res.json(dealer);
+  } catch (err) {
+    next(err);
+  }
+});
+app.post("/api/b2b/dealers/:id/reset-password", async (req, res, next) => {
+  try {
+    const result = await b2b.resetDealerPassword(req.params.id, req.authUserId);
+    forgetDealer(req.params.id);
+    res.json(result);
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Siparişler (Faz 3): durum, iptal (tamamı / tek kalem), ödeme.
+const wrap = (fn) => async (req, res, next) => {
+  try {
+    res.json(await fn(req));
+  } catch (err) {
+    next(err);
+  }
+};
+app.get("/api/b2b/orders", wrap(() => b2b.listOrders()));
+app.get("/api/b2b/orders/:id", async (req, res, next) => {
+  try {
+    const o = await b2b.getOrder(req.params.id, { staff: true });
+    if (!o) return res.status(404).json({ message: "Sipariş bulunamadı." });
+    res.json(o);
+  } catch (err) {
+    next(err);
+  }
+});
+app.put("/api/b2b/orders/:id/status", wrap((req) => b2b.setOrderStatus(req.params.id, req.body?.status, req.authUserId)));
+app.put("/api/b2b/orders/:id/shipping-note", wrap((req) => b2b.setOrderShippingNote(req.params.id, req.body?.note, req.authUserId)));
+app.put("/api/b2b/orders/:id/items/:itemId/qty", wrap((req) => b2b.setOrderItemQty(req.params.id, req.params.itemId, req.body?.qty, req.authUserId)));
+app.get("/api/b2b/accounts", wrap(() => b2b.listDealerBalances()));
+app.get("/api/b2b/accounts/:dealerId", wrap((req) => b2b.dealerAccount(req.params.dealerId)));
+app.post("/api/b2b/accounts/:dealerId/payments", wrap((req) => b2b.addDealerPayment(req.params.dealerId, req.body || {}, req.authUserId)));
+app.post("/api/b2b/orders/:id/ship", wrap((req) => b2b.shipOrderPartially(req.params.id, req.body?.items, req.authUserId)));
+app.post("/api/b2b/orders/:id/cancel", wrap((req) => b2b.cancelOrder(req.params.id, req.body?.reason, req.authUserId)));
+app.post("/api/b2b/orders/:id/items/:itemId/cancel", wrap((req) => b2b.setOrderItemCancelled(req.params.id, req.params.itemId, true, req.body?.reason, req.authUserId)));
+app.post("/api/b2b/orders/:id/items/:itemId/restore", wrap((req) => b2b.setOrderItemCancelled(req.params.id, req.params.itemId, false, null, req.authUserId)));
+app.post("/api/b2b/orders/:id/payments", wrap((req) => b2b.addOrderPayment(req.params.id, req.body || {}, req.authUserId)));
 
 app.get("/api/appointments", async (req, res, next) => {
   try {
@@ -165,6 +244,8 @@ app.get("/api/vehicles", async (req, res, next) => {
 });
 app.put("/api/vehicles", async (req, res, next) => {
   try {
+    await handlers.requireAdmin(req.authUserId, "Araç listesini değiştirme");
+    if (!Array.isArray(req.body)) throw new Error("Geçersiz araç listesi.");
     res.json(await handlers.setVehicles(req.body));
   } catch (err) {
     next(err);
@@ -273,6 +354,8 @@ app.get("/api/depots", async (req, res, next) => {
 });
 app.put("/api/depots", async (req, res, next) => {
   try {
+    await handlers.requireAdmin(req.authUserId, "Depo listesini değiştirme");
+    if (!Array.isArray(req.body)) throw new Error("Geçersiz depo listesi.");
     res.json(await handlers.setDepots(req.body));
   } catch (err) {
     next(err);
@@ -286,6 +369,18 @@ app.get("/api/stock", async (req, res, next) => {
     next(err);
   }
 });
+// Tek ürünün GÜNCEL hâli (2026-12-12): mobil ürün sayfası açılınca önbellekteki
+// eski kopya yerine bunu kullanır — eski kopyadan açılan "Düzenle" başka
+// cihazdan eklenen barkodu siliyordu.
+app.get("/api/stock/:id", async (req, res, next) => {
+  try {
+    const item = await handlers.getStockItemById(req.params.id);
+    if (!item) return res.status(404).json({ message: "Ürün bulunamadı" });
+    res.json(item);
+  } catch (err) {
+    next(err);
+  }
+});
 // Barkod aracı için — ~10 binlik listeyi telefona çekmeden tek kalemi bulur.
 app.get("/api/stock/by-barcode/:barcode", async (req, res, next) => {
   try {
@@ -294,9 +389,14 @@ app.get("/api/stock/by-barcode/:barcode", async (req, res, next) => {
     next(err);
   }
 });
+// Toplu tablo değiştirme uçları (2026-12-12 güvenlik düzeltmesi): tablonun
+// TAMAMINI silip yeniden yazdıkları için yalnız yönetici çağırabilir. Mobil
+// uygulamalar bunları kullanmıyor; masaüstü IPC ile doğrudan çalışır.
 app.put("/api/stock", async (req, res, next) => {
   try {
-    res.json(await handlers.setStockItems(req.body));
+    await handlers.requireAdmin(req.authUserId, "Stok listesini toptan değiştirme");
+    if (!Array.isArray(req.body) || req.body.length === 0) throw new Error("Boş stok listesi gönderilemez.");
+    res.json(await handlers.setStockItems(req.body, req.authUserId));
   } catch (err) {
     next(err);
   }
@@ -726,15 +826,41 @@ app.put("/api/messages/read", async (req, res, next) => {
 });
 
 // Hata olursa JSON döndür, düz metin HTML sayfası değil.
+// Veritabanının iç hata metinleri (tablo/sütun adları, kısıt adları) istemciye
+// gösterilmez (2026-12-12); bizim yazdığımız Türkçe kullanıcı mesajları aynen gider.
+const INTERNAL_ERROR = /duplicate key|violates|relation "|column "|syntax error|JSON object requested|PGRST|invalid input syntax|permission denied|null value in column|Could not find the|schema cache|fetch failed|ECONN|ETIMEDOUT/i;
 app.use((err, req, res, _next) => {
   console.error(err);
-  res.status(400).json({ message: err.message || "Bilinmeyen hata" });
+  const msg = String(err?.message || "");
+  const safe = !msg || INTERNAL_ERROR.test(msg) ? "İşlem yapılamadı, lütfen tekrar deneyin." : msg;
+  res.status(400).json({ message: safe });
 });
 
 // Barkod okuma PWA'sı — ana React uygulamasından bağımsız, tek başına
 // yüklenebilen küçük bir araç (bkz. server/public-barkod/index.html).
 // Aynı /api/* uçlarını kullanır, ayrı bir backend gerektirmez.
 app.use("/barkod", express.static(path.join(__dirname, "public-barkod")));
+
+// B2B web uygulaması (b2b-web/, Vite derlemesi). Canlıda b2b.sitayapi.com
+// alan adından kökte, yerelde /b2b altında açılır. Tek sayfa uygulaması:
+// bilinmeyen adresler index.html'e düşer.
+const B2B_DIST = path.join(__dirname, "..", "b2b-web", "dist");
+// index.html her seferinde tazelensin (yeni sürüm hemen görünsün); adı
+// içerik özetli (hash) js/css dosyaları uzun süre önbellekte kalabilir.
+const b2bStatic = express.static(B2B_DIST, {
+  index: "index.html",
+  maxAge: "7d",
+  setHeaders: (res, filePath) => {
+    if (filePath.endsWith(".html")) res.setHeader("Cache-Control", "no-cache");
+  },
+});
+const b2bIndex = (_req, res) => res.sendFile(path.join(B2B_DIST, "index.html"), { headers: { "Cache-Control": "no-cache" } });
+app.use((req, res, next) => {
+  if (!req.hostname?.startsWith("b2b.")) return next();
+  b2bStatic(req, res, () => b2bIndex(req, res));
+});
+app.use("/b2b", b2bStatic);
+app.get(/^\/b2b(\/.*)?$/, b2bIndex);
 
 // Masaüstünün web derlemesi yalnız yerelde (Electron dışında işlevsiz; canlıda
 // uygulama kodunu gereksiz yere dışarı açmasın).

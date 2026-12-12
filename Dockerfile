@@ -8,6 +8,15 @@
 #  • Yalnız sunucunun ihtiyaç duyduğu dosyalar kopyalanır (mobil/masaüstü/TV yok).
 #  • Geliştirme paketleri kurulmaz; süreç yetkisiz "node" kullanıcısıyla çalışır.
 
+# --- 1) B2B web uygulamasını derle (b2b.sitayapi.com) ---
+FROM node:22-alpine AS b2bweb
+WORKDIR /build
+COPY package.json package-lock.json ./
+RUN npm ci --ignore-scripts
+COPY b2b-web/ ./b2b-web/
+RUN npx vite build --config b2b-web/vite.config.js
+
+# --- 2) Canlı API kapsayıcısı ---
 FROM node:22-alpine
 
 ENV NODE_ENV=production
@@ -25,6 +34,8 @@ COPY server/ ./server/
 COPY electron/ ./electron/
 # Masaüstüyle ortak teklif toplamı hesabı (server/index.js /api/tv/broadcast-quote)
 COPY src/lib/orderTotals.js ./src/lib/orderTotals.js
+# B2B web uygulamasının derlenmiş hali (server/index.js b2b.* alan adından sunar)
+COPY --from=b2bweb /build/b2b-web/dist ./b2b-web/dist
 # Canlı yapılandırma: değerler ortam değişkenlerinden (bkz. config.production.js)
 RUN cp server/config.production.js electron/config.js \
  && rm -f server/.token-secret

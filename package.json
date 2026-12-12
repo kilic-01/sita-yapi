@@ -15,7 +15,9 @@
     "publish:win": "npm run build:renderer && electron-builder --win --publish always",
     "notarize:mac": "bash scripts/notarize-mac.sh",
     "phone-test": "npm run build:renderer && cross-env NODE_ENV=development node server/index.js",
-    "test": "node --test electron/",
+    "test": "node --test electron/ server/",
+    "build:b2b": "vite build --config b2b-web/vite.config.js",
+    "dev:b2b": "vite --config b2b-web/vite.config.js",
     "test:e2e": "playwright test"
   },
   "dependencies": {

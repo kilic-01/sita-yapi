@@ -3,6 +3,7 @@
 // aynı fonksiyonları çağırır — mantık tek yerde, iki farklı taşıma katmanı var.
 
 import * as db from "./db.js";
+import * as b2b from "./b2b.js";
 import { geocodeAddress } from "./googleMaps.js";
 import { buildGeocodeAttempts } from "./geocodeQuery.js";
 import { estimateJobDurationMinutes } from "./gemini.js";
@@ -722,16 +723,33 @@ export function getShopLocation() {
 // stoktan düşmeyelim" dediğinde).
 export async function addSale(input) {
   if (input.deductedFromStock) {
-    for (const item of input.items) {
-      if (!item.stockItemId) continue;
-      // Bir ürün birden fazla depoda olabildiği için hangi depodan
-      // düşüleceği satırda belirtilmiş olmalı (bkz. QuickSaleModal.jsx —
-      // tek depoda stoğu varsa otomatik seçiliyor, birden fazlaysa
-      // kullanıcıya soruluyor). Belirtilmemişse (ör. eski/güncellenmemiş
-      // bir istemci) o satır sessizce atlanır, satış kaydı yine oluşur.
-      if (!item.depotId) continue;
-      await db.deductStockItemDepotQuantity(item.stockItemId, item.depotId, Number(item.qty), input.actingUserId, {
+    // 2026-12-12: Önce HEPSİ denetlenir (yarısı düşülüp yarısı hata vermesin):
+    // depo seçilmemiş ya da stoğu yetmeyen satır varsa satış kaydedilmez.
+    // Önceden depo seçilmemiş satır sessizce atlanıyor, fazla satış stoğu
+    // sessizce 0'a indiriyordu.
+    const lines = input.items.filter((it) => it.stockItemId);
+    const need = new Map(); // "stok|depo" → toplam adet (aynı ürün iki satırda olabilir)
+    for (const it of lines) {
+      if (!it.depotId) {
+        const item = await db.getStockItemById(it.stockItemId);
+        throw new Error(`"${item?.code || it.code || "Ürün"}" hiçbir depoda stokta görünmüyor. Stoktan düşmeden satmak için "Stoktan düş" seçeneğini kapatın.`);
+      }
+      const key = `${it.stockItemId}|${it.depotId}`;
+      need.set(key, (need.get(key) || 0) + (Number(it.qty) || 0));
+    }
+    for (const [key, qty] of need) {
+      const [stockItemId, depotId] = key.split("|");
+      const rows = await db.getStockItemDepots(stockItemId);
+      const have = Number(rows.find((r) => r.depotId === depotId)?.quantity) || 0;
+      if (have < qty) {
+        const [item, depot] = await Promise.all([db.getStockItemById(stockItemId), db.getDepotById(depotId)]);
+        throw new Error(`"${item?.code || ""}" için ${depot?.name || "seçilen depo"} deposunda yeterli stok yok (mevcut ${have}, istenen ${qty}).`);
+      }
+    }
+    for (const it of lines) {
+      await db.deductStockItemDepotQuantity(it.stockItemId, it.depotId, Number(it.qty), input.actingUserId, {
         reason: "satıldı",
+        strict: true,
       });
     }
   }
@@ -836,6 +854,27 @@ export async function maybeAutoSyncFuelTransactions() {
   }
 }
 
+// ---------- B2B (bayi) — Faz 1 ----------
+// İş kuralları electron/b2b.js'de; burası yalnız masaüstü IPC'sine açar.
+export function b2bListDealers() {
+  return b2b.listDealers();
+}
+export function b2bAddDealer(input, actingUserId) {
+  return b2b.addDealer(input, actingUserId);
+}
+export function b2bUpdateDealer(id, patch, actingUserId) {
+  return b2b.updateDealer(id, patch, actingUserId);
+}
+export function b2bResetDealerPassword(id, actingUserId) {
+  return b2b.resetDealerPassword(id, actingUserId);
+}
+export function b2bCatalog(params) {
+  return b2b.listCatalog(params);
+}
+export function b2bFacets() {
+  return b2b.getCatalogFacets();
+}
+
 export function listSuppliers() {
   return db.getSuppliers();
 }
@@ -866,6 +905,15 @@ export function listStockItems() {
 
 export function getStockItemByBarcode(barcode) {
   return db.getStockItemByBarcode(barcode);
+}
+
+/** Sunucu rotaları için: yalnız yönetici (role=admin) geçebilir. */
+export function requireAdmin(actingUserId, actionLabel) {
+  return db.requireAdmin(actingUserId, actionLabel);
+}
+
+export function getStockItemById(id) {
+  return db.getStockItemById(id);
 }
 
 export function setStockItems(list, actingUserId) {
