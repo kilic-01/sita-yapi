@@ -52,3 +52,9 @@ export function dateTimeTR(d) {
   if (!d) return "—";
   return new Date(d).toLocaleString("tr-TR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
 }
+
+/** Cari bakiye: eksi bakiye bayinin ALACAĞIDIR (ör. ödenmiş sipariş iptal edildi). */
+export function balanceTL(n) {
+  const v = Number(n) || 0;
+  return v < -0.009 ? `${tl(-v)} alacak` : tl(v);
+}

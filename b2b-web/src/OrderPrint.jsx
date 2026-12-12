@@ -91,7 +91,17 @@ function ItemTable({ items, pick }) {
                   {/* Hazırlama fişinde iptal edilen kalem yalnız üstü çizili görünür */}
                   {cancelled && !pick && <b style={{ display: "block", fontSize: "0.62rem" }}>İPTAL</b>}
                 </td>
-                <td style={{ ...cell, textAlign: "center", fontWeight: pick ? 700 : 400, fontSize: pick ? "0.8rem" : undefined, ...s }}>{it.qty}</td>
+                <td style={{ ...cell, textAlign: "center", fontWeight: pick ? 700 : 400, fontSize: pick ? "0.8rem" : undefined, ...s }}>
+                  {/* Hazırlama fişi kısmi sevkte yalnız KALAN adedi basar (inceleme #8) */}
+                  {pick && !cancelled && Number(it.shippedQty) > 0 ? (
+                    <>
+                      {Math.max(0, it.qty - Number(it.shippedQty))}
+                      <span style={{ display: "block", fontWeight: 400, fontSize: "0.55rem" }}>{it.qty} sipariş · {it.shippedQty} gönderildi</span>
+                    </>
+                  ) : (
+                    it.qty
+                  )}
+                </td>
                 <td style={{ ...cell, textAlign: "center" }}>Adet</td>
                 {pick ? (
                   <>

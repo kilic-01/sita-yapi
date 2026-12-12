@@ -45,6 +45,7 @@ export function useCart(dealerId) {
   const add = useCallback((p, qty) => {
     const max = Math.max(0, Math.min(9999, Number(p.totalQuantity) || 0));
     if (max === 0) return; // stokta olmayan ürün eklenmez
+    if (p.priceExVat == null) return; // fiyatsız ürün sipariş edilemez (inceleme #5)
     const n = Math.max(1, Math.min(max, Math.floor(Number(qty) || 1)));
     setItems((list) => {
       const hit = list.find((it) => it.id === p.id);
@@ -72,7 +73,27 @@ export function useCart(dealerId) {
   }, []);
 
   const remove = useCallback((id) => setItems((list) => list.filter((it) => it.id !== id)), []);
+
+  /**
+   * Sipariş öncesi güncel fiyat/stok (inceleme #6). found: lookupCodes sonucu
+   * (KOD → ürün). Değişen fiyatların listesini döndürür; sepet güncellenir.
+   */
+  const refresh = useCallback(
+    (found) => {
+      const changes = [];
+      const next = items.map((it) => {
+        const p = found[String(it.code).toLocaleUpperCase("tr-TR")];
+        if (!p || p.id !== it.id) return it;
+        if (p.priceExVat !== it.priceExVat) changes.push({ code: it.code, from: it.priceIncVat, to: p.priceIncVat });
+        const stock = Math.max(0, Math.min(9999, Number(p.totalQuantity) || 0));
+        return { ...it, priceExVat: p.priceExVat, priceIncVat: p.priceIncVat, stock, qty: Math.min(it.qty, Math.max(1, stock)) };
+      });
+      setItems(next);
+      return changes;
+    },
+    [items],
+  );
   const clear = useCallback(() => setItems([]), []);
 
-  return { items, add, setQty, remove, clear, totals: cartTotals(items) };
+  return { items, add, setQty, remove, clear, refresh, totals: cartTotals(items) };
 }

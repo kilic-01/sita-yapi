@@ -80,13 +80,13 @@ export default function ProductPage({ id, cart, onAuthError, openCart }) {
               <div className={p.inStock ? "qty" : "qty off"} role="group" aria-label="Adet">
                 <button type="button" aria-label="Azalt" disabled={!p.inStock} onClick={() => setQty((v) => Math.max(1, v - 1))}>−</button>
                 <input aria-label="Adet" inputMode="numeric" disabled={!p.inStock} value={qty} onChange={(e) => setQty(Math.max(1, Math.min(maxQty, Number(e.target.value.replace(/\D/g, "")) || 1)))} />
-                <button type="button" aria-label="Arttır" disabled={!p.inStock} onClick={() => setQty((v) => Math.min(maxQty, v + 1))}>+</button>
+                <button type="button" aria-label="Artır" disabled={!p.inStock} onClick={() => setQty((v) => Math.min(maxQty, v + 1))}>+</button>
               </div>
               <button
                 type="button"
                 className={added ? "btn-add done" : "btn-add"}
-                disabled={!p.inStock}
-                title={p.inStock ? undefined : "Stokta olmayan ürün sepete eklenemez"}
+                disabled={!p.inStock || p.priceExVat == null}
+                title={!p.inStock ? "Stokta olmayan ürün sepete eklenemez" : p.priceExVat == null ? "Fiyatı tanımlı olmayan ürün sipariş edilemez" : undefined}
                 onClick={() => {
                   cart.add(p, qty);
                   setQty(1);

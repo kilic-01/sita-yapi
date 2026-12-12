@@ -46,15 +46,15 @@ function ProductCard({ p, onAdd }) {
           <div className={p.inStock ? "qty" : "qty off"} role="group" aria-label="Adet">
             <button type="button" aria-label="Azalt" disabled={!p.inStock} onClick={() => setQty((q) => Math.max(1, q - 1))}>−</button>
             <input aria-label="Adet" inputMode="numeric" disabled={!p.inStock} value={qty} onChange={(e) => setQty(Math.max(1, Math.min(maxQty, Number(e.target.value.replace(/\D/g, "")) || 1)))} />
-            <button type="button" aria-label="Arttır" disabled={!p.inStock} onClick={() => setQty((q) => Math.min(maxQty, q + 1))}>+</button>
+            <button type="button" aria-label="Artır" disabled={!p.inStock} onClick={() => setQty((q) => Math.min(maxQty, q + 1))}>+</button>
           </div>
           <button
             type="button"
             className={added ? "btn-add done" : "btn-add"}
-            disabled={!p.inStock}
-            title={p.inStock ? undefined : "Stokta olmayan ürün sepete eklenemez"}
+            disabled={!p.inStock || p.priceExVat == null}
+            title={!p.inStock ? "Stokta olmayan ürün sepete eklenemez" : p.priceExVat == null ? "Fiyatı tanımlı olmayan ürün sipariş edilemez" : undefined}
             onClick={() => {
-              if (!p.inStock) return;
+              if (!p.inStock || p.priceExVat == null) return;
               onAdd(p, qty);
               setQty(1);
               setAdded(true);
@@ -108,16 +108,21 @@ export default function CatalogPage({ dealer, cart, q, onAuthError }) {
 
   useEffect(() => {
     setLoading(true);
+    let alive = true; // hızlı yazarken eski yanıt yenisinin üstüne yazmasın (inceleme #15)
     const t = setTimeout(() => {
       catalog({ ...params, pageSize: PAGE_SIZE })
         .then((r) => {
+          if (!alive) return;
           setResult(r);
           setError(null);
         })
-        .catch(handleErr)
-        .finally(() => setLoading(false));
+        .catch((err) => alive && handleErr(err))
+        .finally(() => alive && setLoading(false));
     }, 250);
-    return () => clearTimeout(t);
+    return () => {
+      alive = false;
+      clearTimeout(t);
+    };
   }, [params]);
 
   const pages = useMemo(() => (result ? Math.max(1, Math.ceil(result.total / PAGE_SIZE)) : 1), [result]);

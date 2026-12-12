@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { getToken, clearToken, me } from "./api.js";
+import { getToken, clearToken, me, AuthError } from "./api.js";
 import { useCart } from "./cart.js";
 import { useRoute, go } from "./router.js";
 import LoginPage from "./LoginPage.jsx";
@@ -75,7 +75,7 @@ function DealerRoot() {
     if (!getToken()) return;
     me()
       .then(setDealer)
-      .catch(() => clearToken())
+      .catch((err) => err instanceof AuthError && clearToken()) // ağ hatasında oturum silinmesin (inceleme #17)
       .finally(() => setChecking(false));
   }, []);
 

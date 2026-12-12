@@ -194,8 +194,10 @@ function OrderPanel({ id, onChanged, onPrint, onClose, onAuthError }) {
     try {
       setO(await fn());
       onChanged();
+      return true;
     } catch (err) {
       fail(err);
+      return false; // hata olursa pencere açık kalsın, girilen değer kaybolmasın (inceleme #16)
     } finally {
       setBusy(false);
     }
@@ -223,9 +225,13 @@ function OrderPanel({ id, onChanged, onPrint, onClose, onAuthError }) {
   const cancelItem = (it) => run(() => cancelOrderItem(o.id, it.id, null));
   const restoreItem = (it) => run(() => restoreOrderItem(o.id, it.id));
   function markPaid(amount) {
-    const a = amount == null ? null : Math.round(Number(String(amount).replace(/\./g, "").replace(",", ".")) * 100) / 100;
+    // Sunucudaki (Cari → tahsilat) ayrıştırmanın aynısı: "1.500,50", "1500,50" ve "1500.50" hepsi 1500,50 (inceleme #7).
+    const a = amount == null ? null : Math.round(Number(String(amount).replace(/\s|₺/g, "").replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", ".")) * 100) / 100;
     if (amount != null && !(a > 0)) return;
-    run(() => addPayment(o.id, a, "transfer")).then(() => {
+    const shown = a == null ? remaining : a;
+    if (!window.confirm(`${o.orderNo} için ${tl(shown)} ödeme alındı olarak işlensin mi?`)) return;
+    run(() => addPayment(o.id, a, "transfer")).then((ok) => {
+      if (!ok) return;
       setPayAmount("");
       setShowPartial(false);
     });
@@ -311,7 +317,7 @@ function OrderPanel({ id, onChanged, onPrint, onClose, onAuthError }) {
                   className="aq-inline"
                   onSubmit={(e) => {
                     e.preventDefault();
-                    run(() => setShippingNote(o.id, shipNote)).then(() => setShipNote(null));
+                    run(() => setShippingNote(o.id, shipNote)).then((ok) => ok && setShipNote(null));
                   }}
                 >
                   <input className="fld op-ship-in" autoFocus placeholder="Ör. Yurtiçi Kargo 400912775 · İrsaliye IRS-1187" value={shipNote} onChange={(e) => setShipNote(e.target.value)} aria-label="Kargo / irsaliye bilgisi" />
@@ -338,7 +344,7 @@ function OrderPanel({ id, onChanged, onPrint, onClose, onAuthError }) {
                         className="op-qty-edit"
                         onSubmit={(e) => {
                           e.preventDefault();
-                          run(() => setItemQty(o.id, it.id, Number(qtyEdit.value))).then(() => setQtyEdit(null));
+                          run(() => setItemQty(o.id, it.id, Number(qtyEdit.value))).then((ok) => ok && setQtyEdit(null));
                         }}
                       >
                         <input className="fld" autoFocus inputMode="numeric" aria-label={`${it.code} yeni adet`} value={qtyEdit.value} onChange={(e) => setQtyEdit({ id: it.id, value: e.target.value.replace(/\D/g, "") })} onKeyDown={(e) => e.key === "Escape" && (e.stopPropagation(), setQtyEdit(null))} />
@@ -393,7 +399,7 @@ function OrderPanel({ id, onChanged, onPrint, onClose, onAuthError }) {
               order={o}
               busy={busy}
               onClose={() => setShipping(false)}
-              onSubmit={(items) => run(() => shipOrder(o.id, items)).then(() => setShipping(false))}
+              onSubmit={(items) => run(() => shipOrder(o.id, items)).then((ok) => ok && setShipping(false))}
             />
           )}
 

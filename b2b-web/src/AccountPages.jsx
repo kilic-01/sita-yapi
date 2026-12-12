@@ -1,9 +1,11 @@
 // Bayi: Siparişlerim (liste + detay) ve Cari Hesap (siparişler borç, ödemeler alacak).
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { changePassword } from "./api.js";
 import { orders as loadOrders, order as loadOrder, account as loadAccount, product as loadProduct, AuthError } from "./api.js";
-import { tl, dateTR, dateTimeTR, ORDER_STATUS, PAYMENT_STATUS } from "./util.js";
+import { tl, dateTR, dateTimeTR, ORDER_STATUS, PAYMENT_STATUS, balanceTL } from "./util.js";
 
+// Bayi kendi siparişinde "Yeni" değil "Alındı" görür (inceleme #17).
+const DEALER_ORDER_STATUS = { ...ORDER_STATUS, received: { ...ORDER_STATUS.received, label: "Alındı" } };
 const Chip = ({ map, v }) => <span className={`chip ${map[v]?.cls || "chip-grey"}`}>{map[v]?.label || v}</span>;
 const FLOW = ["received", "confirmed", "preparing", "shipped", "delivered"];
 const STEP = { received: "Alındı", confirmed: "Onaylandı", preparing: "Hazırlanıyor", shipped: "Sevk edildi", delivered: "Teslim edildi" };
@@ -11,13 +13,17 @@ const STEP = { received: "Alındı", confirmed: "Onaylandı", preparing: "Hazır
 function useLoad(fn, deps, onAuthError) {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
-  const reload = () =>
-    fn()
+  const seq = useRef(0); // yalnız EN SON isteğin yanıtı yazılır (inceleme #15)
+  const reload = () => {
+    const n = ++seq.current;
+    return fn()
       .then((d) => {
+        if (n !== seq.current) return;
         setData(d);
         setError(null);
       })
-      .catch((err) => (err instanceof AuthError ? onAuthError() : setError(err.message)));
+      .catch((err) => n === seq.current && (err instanceof AuthError ? onAuthError() : setError(err.message)));
+  };
   useEffect(() => {
     setData(null);
     reload();
@@ -70,7 +76,7 @@ function OrderDetail({ id, onAuthError, cart, openCart }) {
   return (
     <>
       <div className="op-head">
-        <span className="qd-title"><b className="mono">{o.orderNo}</b> <Chip map={ORDER_STATUS} v={o.status} /> {o.status !== "cancelled" && <Chip map={PAYMENT_STATUS} v={o.paymentStatus} />}</span>
+        <span className="qd-title"><b className="mono">{o.orderNo}</b> <Chip map={DEALER_ORDER_STATUS} v={o.status} /> {o.status !== "cancelled" && <Chip map={PAYMENT_STATUS} v={o.paymentStatus} />}</span>
         <span className="od-reorder">
           <span className="muted">{dateTimeTR(o.createdAt)}</span>
           <button type="button" className="btn-ghost" disabled={reorder?.busy} onClick={reorderAll}>{reorder?.busy ? "Ekleniyor…" : "↻ Tekrar sipariş ver"}</button>
@@ -143,7 +149,7 @@ function OrderModal(props) {
 }
 
 export function OrdersPage({ id, onAuthError, cart, openCart }) {
-  const { data: list, error } = useLoad(loadOrders, [], onAuthError);
+  const { data: list, error } = useLoad(loadOrders, [id], onAuthError); // yeni sipariş açılınca liste de yenilensin
   const year = String(new Date().getFullYear());
   const live = (list || []).filter((o) => o.status !== "cancelled");
   return (
@@ -174,7 +180,7 @@ export function OrdersPage({ id, onAuthError, cart, openCart }) {
                       <td><a className="mono strong" href={`#/siparisler/${o.id}`}>{o.orderNo}</a><small className="muted adm-sub">{dateTimeTR(o.createdAt)}{o.customerRef ? ` · ${o.customerRef}` : ""}</small></td>
                       <td className="r hide-sm">{o.itemCount}</td>
                       <td className="r strong">{tl(o.totalIncVat)}</td>
-                      <td><Chip map={ORDER_STATUS} v={o.status} /></td>
+                      <td><Chip map={DEALER_ORDER_STATUS} v={o.status} /></td>
                       <td className="hide-sm">{o.status === "cancelled" ? "—" : <Chip map={PAYMENT_STATUS} v={o.paymentStatus} />}</td>
                     </tr>
                   ))}
@@ -196,7 +202,7 @@ export function AccountPage({ onAuthError }) {
       <div className="welcome"><h1>Cari Hesap</h1><p>Siparişleriniz borç, ödemeleriniz alacak olarak işlenir.</p></div>
       {error && <div className="msg msg-error" role="alert">{error}</div>}
       <div className="stats">
-        <div className="panel stat"><span className="muted">Güncel bakiye</span><b>{a ? tl(a.balance) : "…"}</b><small className="muted">{a && a.balance > 0 ? "Borç bakiyesi" : ""}</small></div>
+        <div className="panel stat"><span className="muted">Güncel bakiye</span><b>{a ? balanceTL(a.balance) : "…"}</b><small className="muted">{a && a.balance > 0.009 ? "Borç bakiyesi" : a && a.balance < -0.009 ? "Alacak bakiyesi" : ""}</small></div>
         <div className="panel stat"><span className="muted">Vadesi geçen</span><b className={a?.overdue > 0 ? "neg" : undefined}>{a ? tl(a.overdue) : "…"}</b></div>
         {/* Risk limiti yalnız tanımlı bayiye gösterilir (tanımsızsa hiç bahsedilmez). */}
         {a?.riskLimit != null && <div className="panel stat"><span className="muted">Risk limiti</span><b>{tl(a.riskLimit)}</b><small className="muted">Kullanılabilir {tl(a.available)}</small></div>}
@@ -219,7 +225,7 @@ export function AccountPage({ onAuthError }) {
                     <td>{r.dueDate ? dateTR(r.dueDate) : ""}</td>
                     <td className="r">{r.debit ? tl(r.debit) : ""}</td>
                     <td className="r pos">{r.credit ? tl(r.credit) : ""}</td>
-                    <td className="r strong">{tl(r.balance)}</td>
+                    <td className="r strong">{balanceTL(r.balance)}</td>
                   </tr>
                 ))}
               </tbody>

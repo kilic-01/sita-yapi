@@ -5,7 +5,7 @@ import { dateTimeTR, dateTR } from "./util.js";
 const money = (n) => Number(n || 0).toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 export default function AccountsPrint({ rows, filterText }) {
-  const total = rows.reduce((s, d) => s + d.balance, 0);
+  const total = rows.reduce((s, d) => s + Math.max(0, d.balance), 0);
   const overdue = rows.reduce((s, d) => s + d.overdue, 0);
   return createPortal(
     <div className="print-root" aria-hidden="true">
@@ -43,7 +43,7 @@ export default function AccountsPrint({ rows, filterText }) {
                 <td><b>{d.companyName}</b><small>{d.code}</small></td>
                 <td>{d.contactName || "—"}<small>{d.phone || ""}</small></td>
                 <td className="r">{d.openOrders}</td>
-                <td className="r ar-strong">{money(d.balance)}</td>
+                <td className="r ar-strong">{d.balance < -0.009 ? `${money(-d.balance)} alacak` : money(d.balance)}</td>
                 <td className={d.overdue > 0 ? "r ar-neg ar-strong" : "r ar-muted"}>{d.overdue > 0 ? money(d.overdue) : "—"}</td>
                 <td className="r">{d.riskLimit != null ? money(d.riskLimit) : <span className="ar-muted">—</span>}</td>
                 <td className="r">{d.paymentDays ?? 30} gün</td>

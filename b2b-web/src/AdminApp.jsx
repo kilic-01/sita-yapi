@@ -116,7 +116,10 @@ function DealerForm({ initial, onCancel, onSave }) {
 
 function PasswordNotice({ info, onClose }) {
   const [copied, setCopied] = useState(false);
-  const text = `Sita Yapı B2B\nAdres: ${window.location.origin}${window.location.pathname}\nBayi kodu: ${info.code}\nŞifre: ${info.password}`;
+  // Bayiye BAYİ girişinin adresi gider, yönetim panelininki değil (inceleme #9).
+  const { protocol, host, pathname } = window.location;
+  const dealerUrl = host.startsWith("yonetim.") ? `${protocol}//b2b.${host.slice("yonetim.".length)}/` : `${protocol}//${host}${pathname.replace(/\/yonetim\/?.*$/, "/")}`;
+  const text = `Sita Yapı B2B\nAdres: ${dealerUrl}\nBayi kodu: ${info.code}\nŞifre: ${info.password}`;
   return (
     <div className="drawer-back adm-center" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="adm-modal" role="dialog" aria-modal="true" aria-label="Bayi şifresi">

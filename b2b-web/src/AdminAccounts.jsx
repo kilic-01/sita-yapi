@@ -1,7 +1,7 @@
 // Yönetici paneli · Ödemeler ve cari: bayi bakiyeleri, ekstre, toplu tahsilat.
 import { useEffect, useMemo, useState } from "react";
 import { listAccounts, getAccount, addDealerPayment, StaffAuthError } from "./adminApi.js";
-import { tl, dateTR, dateTimeTR } from "./util.js";
+import { tl, dateTR, dateTimeTR, balanceTL } from "./util.js";
 import AccountsPrint from "./AccountsPrint.jsx";
 
 const METHODS = [
@@ -51,7 +51,7 @@ function AccountModal({ dealer, onClose, onChanged, onAuthError }) {
         <div className="op-body">
           {error && <div className="msg msg-error" role="alert">{error}</div>}
           <div className="op-grid">
-            <div className="op-card"><span className="op-cap">Açık bakiye</span><b className="acc-big">{a ? tl(a.balance) : "…"}</b></div>
+            <div className="op-card"><span className="op-cap">Açık bakiye</span><b className="acc-big">{a ? balanceTL(a.balance) : "…"}</b></div>
             <div className="op-card"><span className="op-cap">Vadesi geçen</span><b className={a?.overdue > 0 ? "acc-big neg" : "acc-big"}>{a ? tl(a.overdue) : "…"}</b></div>
           </div>
           {a?.balance > 0 && (
@@ -86,7 +86,7 @@ function AccountModal({ dealer, onClose, onChanged, onAuthError }) {
                         <td>{r.dueDate ? dateTR(r.dueDate) : ""}</td>
                         <td className="r">{r.debit ? tl(r.debit) : ""}</td>
                         <td className="r pos">{r.credit ? tl(r.credit) : ""}</td>
-                        <td className="r strong">{tl(r.balance)}</td>
+                        <td className="r strong">{balanceTL(r.balance)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -134,7 +134,7 @@ export default function AdminAccounts({ onAuthError }) {
       .filter((d) => (!onlyOpen || d.balance > 0) && (!s || [d.code, d.companyName, d.contactName].some((v) => String(v || "").toLocaleLowerCase("tr").includes(s))))
       .sort((a, b) => b.overdue - a.overdue || b.balance - a.balance);
   }, [list, q, onlyOpen]);
-  const sum = (k) => (list || []).reduce((s, d) => s + d[k], 0);
+  const sum = (k) => (list || []).reduce((s, d) => s + Math.max(0, d[k]), 0); // alacaklı (eksi) bayiler toplamı düşürmesin
 
   return (
     <main className="main">
@@ -164,7 +164,7 @@ export default function AdminAccounts({ onAuthError }) {
                 <tr key={d.id} onClick={() => setSel(d)} tabIndex={0} onKeyDown={(e) => e.key === "Enter" && setSel(d)}>
                   <td><span className="adm-co">{d.companyName}</span><small className="muted adm-sub">{d.code}{d.phone ? ` · ${d.phone}` : ""}</small></td>
                   <td className="r">{d.openOrders}</td>
-                  <td className="r strong">{tl(d.balance)}</td>
+                  <td className="r strong">{balanceTL(d.balance)}</td>
                   <td className={d.overdue > 0 ? "r neg strong" : "r muted"}>{d.overdue > 0 ? tl(d.overdue) : "—"}</td>
                   <td><span className="adm-sub">{d.riskLimit != null ? tl(d.riskLimit) : "Limitsiz"}</span><small className="muted adm-sub">{d.paymentDays ?? 30} gün</small></td>
                   <td className="muted">{d.lastPaymentAt ? dateTimeTR(d.lastPaymentAt) : "—"}</td>

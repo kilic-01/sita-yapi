@@ -1,6 +1,6 @@
 // Sepet paneli: adet düzenleme + sipariş verme (teslimat, adres, referans, not).
 import { useEffect, useState } from "react";
-import { placeOrder, AuthError } from "./api.js";
+import { placeOrder, lookupCodes, AuthError } from "./api.js";
 
 function tl(n) {
   return `${Number(n).toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ₺`;
@@ -17,7 +17,7 @@ const readAddr = () => {
 const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "Europe/Istanbul" });
 
 export default function CartDrawer({ cart, onClose, onOrderPlaced, onAuthError }) {
-  const { items, setQty, remove, clear, totals } = cart;
+  const { items, setQty, remove, clear, refresh, totals } = cart;
   const [checkout, setCheckout] = useState(false);
   const [form, setForm] = useState(() => ({ deliveryAddress: readAddr(), customerRef: "", requestedDate: "", note: "" }));
   const [busy, setBusy] = useState(false);
@@ -35,7 +35,14 @@ export default function CartDrawer({ cart, onClose, onOrderPlaced, onAuthError }
     setBusy(true);
     setError(null);
     try {
-      const o = await placeOrder({ ...form, items: items.map((it) => ({ id: it.id, qty: it.qty })) });
+      // Sepete eklendikten sonra fiyat değiştiyse önce bayiye gösterilir (inceleme #6).
+      const { found } = await lookupCodes(items.map((it) => it.code));
+      const changes = refresh(found || {});
+      if (changes.length) {
+        setError(`Fiyatı değişen ürün var: ${changes.map((c) => `${c.code} ${c.from != null ? tl(c.from) : "—"} → ${c.to != null ? tl(c.to) : "fiyatsız"}`).join(", ")}. Sepet güncellendi; tutarı kontrol edip tekrar gönderin.`);
+        return;
+      }
+      const o = await placeOrder({ ...form, items: items.map((it) => ({ id: it.id, qty: it.qty, price: it.priceExVat })) });
       try {
         localStorage.setItem(ADDR_KEY, form.deliveryAddress);
       } catch {
@@ -97,7 +104,7 @@ export default function CartDrawer({ cart, onClose, onOrderPlaced, onAuthError }
                     <div className="qty qty-sm" role="group" aria-label={`${it.code} adet`}>
                       <button type="button" aria-label="Azalt" onClick={() => setQty(it.id, it.qty - 1)}>−</button>
                       <input aria-label="Adet" inputMode="numeric" value={it.qty} onChange={(e) => setQty(it.id, Number(e.target.value.replace(/\D/g, "")) || 1)} />
-                      <button type="button" aria-label="Arttır" onClick={() => setQty(it.id, it.qty + 1)}>+</button>
+                      <button type="button" aria-label="Artır" onClick={() => setQty(it.id, it.qty + 1)}>+</button>
                     </div>
                     <div className="line-price">
                       {it.priceIncVat != null ? (
@@ -124,7 +131,7 @@ export default function CartDrawer({ cart, onClose, onOrderPlaced, onAuthError }
               <dt>KDV (%20)</dt><dd>{tl(totals.vat)}</dd>
               <dt className="sum-total">Toplam (KDV dahil)</dt><dd className="sum-total">{tl(totals.incVat)}</dd>
             </dl>
-            {totals.unpriced > 0 && <p className="sum-note">{totals.unpriced} ürünün fiyatı toplama dahil değil; satış temsilciniz bildirecek.</p>}
+            {totals.unpriced > 0 && <p className="sum-note">Fiyatı tanımlı olmayan {totals.unpriced} ürün sipariş edilemez; lütfen sepetten çıkarın.</p>}
             {error && <div className="msg msg-error" role="alert">{error}</div>}
             {checkout ? (
               <div className="co-actions">

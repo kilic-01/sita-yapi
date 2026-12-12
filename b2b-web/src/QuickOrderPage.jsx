@@ -25,7 +25,9 @@ export default function QuickOrderPage({ cart, onAuthError, openCart }) {
       setBusy(true);
       lookupCodes(unknown)
         .then((r) => {
-          setInfo((prev) => ({ found: { ...prev.found, ...r.found }, missing: { ...prev.missing, ...r.missing } }));
+          const gone = {};
+          for (const c of unknown) if (!r.found?.[c] && !r.missing?.[c]) gone[c] = [];
+          setInfo((prev) => ({ found: { ...prev.found, ...r.found }, missing: { ...prev.missing, ...r.missing, ...gone } }));
           setError(null);
         })
         .catch((err) => (err instanceof AuthError ? onAuthError() : setError(err.message)))
@@ -168,7 +170,7 @@ export default function QuickOrderPage({ cart, onAuthError, openCart }) {
           </section>
           <section className="panel panel-pad">
             <h2>Önceki siparişi tekrarla</h2>
-            <p className="muted">Sipariş gönderme açıldığında önceki siparişlerinizi buradan tek tıkla sepete ekleyebileceksiniz.</p>
+            <p className="muted">Siparişlerim sayfasında bir siparişi açıp "Tekrar sipariş ver" ile kalemlerini güncel fiyatla sepete ekleyebilirsiniz.</p>
           </section>
         </aside>
       </div>

@@ -79,4 +79,18 @@ export const placeOrder = (body) => request("/orders", { method: "POST", body })
 export const orders = () => request("/orders");
 export const order = (id) => request(`/orders/${encodeURIComponent(id)}`);
 export const account = () => request("/account");
-export const changePassword = (current, next) => request("/password", { method: "POST", body: { current, next } });
+// Şifre değişince eski anahtarlar geçersiz olur; sunucu bu oturuma yenisini verir.
+export const changePassword = async (current, next) => {
+  const r = await request("/password", { method: "POST", body: { current, next } });
+  if (r?.token) {
+    let remember = false;
+    try {
+      remember = Boolean(localStorage.getItem(KEY));
+    } catch {
+      // yok say
+    }
+    clearToken();
+    saveToken(r.token, remember);
+  }
+  return { ok: true };
+};
