@@ -80,9 +80,20 @@ function verifyToken(token) {
 // girebilir).
 const DEALER_TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 gün
 
-export function issueDealerToken(dealerId) {
-  const payload = Buffer.from(JSON.stringify({ did: dealerId, k: "d", exp: Date.now() + DEALER_TOKEN_TTL_MS })).toString("base64url");
+// pv: bayinin şifre özetinden türetilen kısa iz. Şifre değişince/sıfırlanınca
+// iz tutmaz ve eski oturumlar düşer (inceleme #18).
+export function issueDealerToken(dealerId, pv = null) {
+  const payload = Buffer.from(JSON.stringify({ did: dealerId, k: "d", exp: Date.now() + DEALER_TOKEN_TTL_MS, ...(pv ? { pv } : {}) })).toString("base64url");
   return `${payload}.${sign(payload)}`;
+}
+
+/** Anahtardaki şifre izi (verifyDealerToken'dan SONRA çağrılır). */
+export function dealerTokenVersion(token) {
+  try {
+    return JSON.parse(Buffer.from(String(token).split(".")[0], "base64url").toString("utf8")).pv ?? null;
+  } catch {
+    return null;
+  }
 }
 
 /** Geçerli bir bayi anahtarıysa bayi id'si, değilse null. */

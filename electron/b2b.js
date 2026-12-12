@@ -144,7 +144,13 @@ export function cleanDealerInput(input, { requireCompany = true } = {}) {
 export function publicDealer(row) {
   if (!row) return null;
   const { passwordHash, ...rest } = row;
+  // Oturum anahtarı için şifre izi; JSON'a girmez (enumerable değil), tarayıcıya gitmez.
+  Object.defineProperty(rest, "pwv", { value: passwordVersion(passwordHash), enumerable: false });
   return rest;
+}
+
+export function passwordVersion(hash) {
+  return hash ? crypto.createHash("sha256").update(String(hash)).digest("base64url").slice(0, 12) : null;
 }
 
 const SORTS = {
@@ -435,9 +441,11 @@ export function cleanOrderItems(items) {
     if (!/^[0-9A-Za-z_-]{1,64}$/.test(id)) continue;
     const qty = Math.floor(Number(it?.qty));
     if (!Number.isFinite(qty) || qty <= 0) continue;
-    byId.set(id, Math.min(99999, (byId.get(id) || 0) + qty));
+    const seen = it?.price == null || it.price === "" ? null : Number(it.price);
+    const prev = byId.get(id);
+    byId.set(id, { qty: Math.min(99999, (prev?.qty || 0) + qty), seen: Number.isFinite(seen) ? seen : prev?.seen ?? null });
   }
-  const list = [...byId].map(([id, qty]) => ({ id, qty }));
+  const list = [...byId].map(([id, v]) => ({ id, qty: v.qty, seen: v.seen }));
   if (!list.length) throw userError("Sepetiniz boş.");
   if (list.length > ORDER_MAX_ITEMS) throw userError(`Bir siparişte en fazla ${ORDER_MAX_ITEMS} kalem olabilir.`);
   return list;
@@ -537,20 +545,43 @@ async function nextNo(prefix) {
   return data;
 }
 
-/** Bayinin açık bakiyesi (iptal olmayan siparişler − ödemeler). */
-export async function dealerBalance(dealerId) {
-  const sb = getSupabaseClient();
-  const { data, error } = await sb.from("b2bOrders").select("totalIncVat,paidAmount,dueDate,status").eq("dealerId", dealerId).neq("status", "cancelled");
-  if (error) throw new Error(error.message);
+/**
+ * Bayinin bakiyesi = Σ (iptal olmayan sipariş tutarı) − Σ (bütün ödemeler).
+ * Ekstreyle aynı hesap (inceleme #4): ödenmiş sipariş/kalem iptal edilince
+ * bakiye EKSİYE düşer, bu bayinin ALACAĞIDIR (kaybolmaz).
+ * overdue: vadesi geçmiş siparişlerin ödenmemiş kısmı (eksiye inmez).
+ */
+function balanceFrom(orders, payments) {
   const today = todayIstanbul();
-  let balance = 0;
+  let debit = 0;
   let overdue = 0;
-  for (const o of data || []) {
+  for (const o of orders || []) {
+    debit += Number(o.totalIncVat) || 0;
     const open = Math.max(0, Number(o.totalIncVat) - Number(o.paidAmount || 0));
-    balance += open;
     if (o.dueDate && o.dueDate < today) overdue += open;
   }
-  return { balance: roundMoney(balance), overdue: roundMoney(overdue) };
+  const credit = (payments || []).reduce((t, p) => t + (Number(p.amount) || 0), 0);
+  return { balance: roundMoney(debit - credit), overdue: roundMoney(overdue) };
+}
+
+/** Bütün satırları sayfalayarak çeker (Supabase tek seferde en çok 1000 satır döndürür; inceleme #10). */
+async function selectAll(build) {
+  const out = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await build().range(from, from + 999);
+    if (error) throw new Error(error.message);
+    out.push(...(data || []));
+    if (!data || data.length < 1000) return out;
+  }
+}
+
+export async function dealerBalance(dealerId) {
+  const sb = getSupabaseClient();
+  const [orders, pays] = await Promise.all([
+    selectAll(() => sb.from("b2bOrders").select("id,totalIncVat,paidAmount,dueDate").eq("dealerId", dealerId).neq("status", "cancelled").order("id")),
+    selectAll(() => sb.from("b2bPayments").select("id,amount").eq("dealerId", dealerId).order("id")),
+  ]);
+  return balanceFrom(orders, pays);
 }
 
 /** Bayi: sepetten sipariş ver. Fiyat, ad ve stok sunucuda veritabanından alınır. */
@@ -566,6 +597,7 @@ export async function placeOrder(dealerId, body = {}) {
   if (error) throw new Error(error.message);
   const byId = new Map((rows || []).map((r) => [String(r.id), r]));
   const problems = [];
+  const priceChanged = [];
   const lines = [];
   for (const w of wanted) {
     const r = byId.get(w.id);
@@ -578,6 +610,10 @@ export async function placeOrder(dealerId, body = {}) {
     else if (w.qty > stock) problems.push(`${r.code} için stok ${stock} adet (siz ${w.qty} istediniz).`);
     const price = Number(r.price);
     const unit = r.price != null && price > 0 ? roundMoney(price) : null;
+    // Fiyatsız ürün sipariş edilemez (inceleme #5): yönetimde fiyat girilecek yer yok, 0 ₺ kalıyordu.
+    if (unit == null) problems.push(`${r.code} için fiyat tanımlı değil, sepetten çıkarın.`);
+    // Bayinin sepette gördüğü fiyat değiştiyse sessizce farklı tutarla sipariş açılmasın (inceleme #6).
+    else if (w.seen != null && Math.abs(roundMoney(w.seen) - unit) > 0.005) priceChanged.push(r.code);
     lines.push({
       stockItemId: r.id,
       code: r.code,
@@ -588,7 +624,8 @@ export async function placeOrder(dealerId, body = {}) {
       lineIncVat: unit == null ? null : roundMoney(unit * w.qty * (1 + VAT_RATE)),
     });
   }
-  if (problems.length) throw userError(`Stok değişti, sepetinizi güncelleyin: ${problems.join(" ")}`);
+  if (problems.length) throw userError(`Sepetinizi güncelleyin: ${problems.join(" ")}`);
+  if (priceChanged.length) throw userError(`Fiyatı değişen ürün var (${priceChanged.join(", ")}). Sepeti yeniden açıp yeni tutarı kontrol edin.`);
 
   const totals = orderTotals(lines);
   if (dealer.riskLimit != null) {
@@ -786,12 +823,24 @@ async function shipItems(o, items, targets, actingUserId) {
   if (short.length) throw userError(`Stok yetersiz, sevk edilemedi: ${short.join(", ")}. Kalemi iptal edip tekrar deneyin.`);
   const sb = getSupabaseClient();
   for (const w of work) {
-    for (const p of w.plan || []) {
-      await deductStockItemDepotQuantity(w.it.stockItemId, p.depotId, p.qty, actingUserId, { reason: `B2B sipariş ${o.orderNo}` });
+    // Aynı anda iki sevk isteği gelirse ikisi de aynı eski adedi görür; yalnız
+    // shippedQty hâlâ eski değerdeyse yazılır, diğeri reddedilir (inceleme #2).
+    const before = Number(w.it.shippedQty) || 0;
+    const { data: claimed, error } = await sb.from("b2bOrderItems").update({ shippedQty: w.target }).eq("id", w.it.id).eq("shippedQty", before).select("id");
+    if (error) throw new Error(error.message);
+    if (!claimed?.length) throw userError("Sipariş bu sırada başka bir ekrandan değiştirildi. Sayfayı yenileyip tekrar deneyin.");
+    const done = [];
+    try {
+      for (const p of w.plan || []) {
+        await deductStockItemDepotQuantity(w.it.stockItemId, p.depotId, p.qty, actingUserId, { reason: `B2B sipariş ${o.orderNo}`, strict: true });
+        done.push(p);
+      }
+    } catch (err) {
+      for (const p of done) await addStockItemDepotQuantity(w.it.stockItemId, p.depotId, p.qty, actingUserId, { reason: `B2B sipariş ${o.orderNo} (sevk yapılamadı, geri)` });
+      await sb.from("b2bOrderItems").update({ shippedQty: before }).eq("id", w.it.id);
+      throw userError(`${w.it.code}: stok bu sırada değişti, sevk edilemedi. Sayfayı yenileyip tekrar deneyin.`);
     }
     if (w.plan) await addEvent(o.id, "stock_out", String(w.it.id), JSON.stringify({ code: w.it.code, parts: w.plan }), actingUserId);
-    const { error } = await sb.from("b2bOrderItems").update({ shippedQty: w.target }).eq("id", w.it.id);
-    if (error) throw new Error(error.message);
   }
 }
 const fullTargets = (items) => new Map(items.map((i) => [String(i.id), i.qty]));
@@ -941,14 +990,22 @@ export async function addOrderPayment(id, { amount, method = "transfer", note } 
   if (a > remaining + 0.009) throw userError(`Tutar kalan borçtan (${remaining.toLocaleString("tr-TR")} ₺) fazla.`);
   const m = PAYMENT_METHODS.includes(method) ? method : "transfer";
   const sb = getSupabaseClient();
-  const { error } = await sb.from("b2bPayments").insert({ dealerId: o.dealerId, orderId: o.id, amount: a, method: m, note: text(note, 300), createdBy: actingUserId || null });
-  if (error) throw new Error(error.message);
+  // Aynı anda iki ödeme gelirse biri kaybolmasın: paidAmount yalnız okunan
+  // değerdeyse güncellenir (inceleme #2); sonra ödeme satırı eklenir.
   const paid = roundMoney(Number(o.paidAmount || 0) + a);
-  const { error: e2 } = await sb
+  const { data: claimed, error: e2 } = await sb
     .from("b2bOrders")
     .update({ paidAmount: paid, paymentStatus: paymentStatusFor(paid, Number(o.totalIncVat)), updatedAt: new Date().toISOString(), updatedBy: actingUserId || null })
-    .eq("id", o.id);
+    .eq("id", o.id)
+    .eq("paidAmount", o.paidAmount ?? 0)
+    .select("id");
   if (e2) throw new Error(e2.message);
+  if (!claimed?.length) throw userError("Bu siparişe bu sırada başka bir ödeme işlendi. Sayfayı yenileyip tekrar deneyin.");
+  const { error } = await sb.from("b2bPayments").insert({ dealerId: o.dealerId, orderId: o.id, amount: a, method: m, note: text(note, 300), createdBy: actingUserId || null });
+  if (error) {
+    await sb.from("b2bOrders").update({ paidAmount: o.paidAmount ?? 0, paymentStatus: paymentStatusFor(Number(o.paidAmount || 0), Number(o.totalIncVat)) }).eq("id", o.id);
+    throw new Error(error.message);
+  }
   await addEvent(o.id, "payment", `${a.toLocaleString("tr-TR", { minimumFractionDigits: 2 })} ₺`, PAYMENT_METHOD_TR[m], actingUserId);
   await logActivity(actingUserId, "b2b", `sipariş ödemesi işledi: ${o.orderNo} ${a} TL`);
   return getOrder(id, { staff: true });
@@ -957,14 +1014,17 @@ export async function addOrderPayment(id, { amount, method = "transfer", note } 
 /** Bayi cari özeti + ekstre (siparişler borç, ödemeler alacak). */
 export async function dealerAccount(dealerId) {
   const sb = getSupabaseClient();
-  const [{ data: dealer }, { data: orders, error: e1 }, { data: pays, error: e2 }] = await Promise.all([
+  const [{ data: dealer }, orders, pays] = await Promise.all([
     sb.from("b2bDealers").select("riskLimit,paymentDays").eq("id", dealerId).maybeSingle(),
-    sb.from("b2bOrders").select("id,orderNo,createdAt,totalIncVat,paidAmount,dueDate,status").eq("dealerId", dealerId).neq("status", "cancelled"),
-    sb.from("b2bPayments").select("amount,paidOn,method,createdAt,orderId").eq("dealerId", dealerId),
+    selectAll(() => sb.from("b2bOrders").select("id,orderNo,createdAt,totalIncVat,paidAmount,dueDate,status").eq("dealerId", dealerId).neq("status", "cancelled").order("id")),
+    selectAll(() => sb.from("b2bPayments").select("id,amount,paidOn,method,createdAt,orderId").eq("dealerId", dealerId).order("id")),
   ]);
-  if (e1) throw new Error(e1.message);
-  if (e2) throw new Error(e2.message);
   const orderNo = new Map((orders || []).map((o) => [o.id, o.orderNo]));
+  const missing = [...new Set((pays || []).map((p) => p.orderId).filter((id) => id && !orderNo.has(id)))];
+  if (missing.length) {
+    const { data: cancelled } = await sb.from("b2bOrders").select("id,orderNo").in("id", missing);
+    for (const c of cancelled || []) orderNo.set(c.id, `${c.orderNo} (iptal)`);
+  }
   const rows = [
     ...(orders || []).map((o) => ({ date: o.createdAt, kind: "Sipariş", doc: o.orderNo, debit: Number(o.totalIncVat), credit: 0, dueDate: o.dueDate })),
     ...(pays || []).map((p) => ({ date: p.createdAt, kind: "Ödeme", doc: orderNo.get(p.orderId) || "", note: PAYMENT_METHOD_TR[p.method], debit: 0, credit: Number(p.amount) })),
@@ -974,7 +1034,7 @@ export async function dealerAccount(dealerId) {
     bal = roundMoney(bal + r.debit - r.credit);
     r.balance = bal;
   }
-  const { balance, overdue } = await dealerBalance(dealerId);
+  const { balance, overdue } = balanceFrom(orders, pays);
   const limit = dealer?.riskLimit == null ? null : Number(dealer.riskLimit);
   return { balance, overdue, riskLimit: limit, available: limit == null ? null : roundMoney(limit - balance), paymentDays: dealer?.paymentDays ?? 30, rows: rows.reverse() };
 }
@@ -1006,12 +1066,13 @@ export async function setOrderItemQty(id, itemId, qty, actingUserId) {
     if (n - shipped > stock) throw userError(`${it.code}: stokta ${stock} adet var.`);
   }
   const unit = it.unitExVat == null ? null : Number(it.unitExVat);
+  // Önce stok (inceleme #3): yetmezse hata verir ve adet hiç değişmez.
+  if (fullyShipped && n > it.qty) await shipItems(o, [{ ...it, qty: n }], new Map([[String(it.id), n]]), actingUserId);
   const { error: e2 } = await sb
     .from("b2bOrderItems")
     .update({ qty: n, lineExVat: unit == null ? null : roundMoney(unit * n), lineIncVat: unit == null ? null : roundMoney(unit * n * (1 + VAT_RATE)) })
     .eq("id", it.id);
   if (e2) throw new Error(e2.message);
-  if (fullyShipped && n > it.qty) await shipItems(o, [{ ...it, qty: n }], new Map([[String(it.id), n]]), actingUserId);
   await recalc(o.id, actingUserId);
   await addEvent(o.id, "item_qty", it.code, `${it.qty} → ${n}`, actingUserId);
   await logActivity(actingUserId, "b2b", `sipariş adedini değiştirdi: ${o.orderNo} ${it.code} ${it.qty} → ${n}`);
@@ -1022,31 +1083,27 @@ export async function setOrderItemQty(id, itemId, qty, actingUserId) {
 /** Bütün bayilerin bakiye özeti. */
 export async function listDealerBalances() {
   const sb = getSupabaseClient();
-  const [{ data: dealers, error: e1 }, { data: orders, error: e2 }, { data: pays, error: e3 }] = await Promise.all([
+  const [{ data: dealers, error: e1 }, orders, pays] = await Promise.all([
     sb.from("b2bDealers").select("id,code,companyName,contactName,phone,active,riskLimit,paymentDays").order("code"),
-    sb.from("b2bOrders").select("dealerId,totalIncVat,paidAmount,dueDate,status").neq("status", "cancelled"),
-    sb.from("b2bPayments").select("dealerId,createdAt"),
+    selectAll(() => sb.from("b2bOrders").select("id,dealerId,totalIncVat,paidAmount,dueDate").neq("status", "cancelled").order("id")),
+    selectAll(() => sb.from("b2bPayments").select("id,dealerId,amount,createdAt").order("id")),
   ]);
   if (e1) throw new Error(e1.message);
-  if (e2) throw new Error(e2.message);
-  if (e3) throw new Error(e3.message);
-  const today = todayIstanbul();
-  const acc = new Map((dealers || []).map((d) => [d.id, { ...d, riskLimit: d.riskLimit == null ? null : Number(d.riskLimit), balance: 0, overdue: 0, openOrders: 0, lastPaymentAt: null }]));
-  for (const o of orders || []) {
-    const a = acc.get(o.dealerId);
-    if (!a) continue;
-    const open = Math.max(0, Number(o.totalIncVat) - Number(o.paidAmount || 0));
-    if (open > 0.009) {
-      a.balance += open;
-      a.openOrders += 1;
-      if (o.dueDate && o.dueDate < today) a.overdue += open;
-    }
-  }
-  for (const p of pays || []) {
-    const a = acc.get(p.dealerId);
-    if (a && (!a.lastPaymentAt || p.createdAt > a.lastPaymentAt)) a.lastPaymentAt = p.createdAt;
-  }
-  return [...acc.values()].map((a) => ({ ...a, balance: roundMoney(a.balance), overdue: roundMoney(a.overdue) }));
+  const byDealer = (list) => {
+    const m = new Map();
+    for (const x of list) (m.get(x.dealerId) || m.set(x.dealerId, []).get(x.dealerId)).push(x);
+    return m;
+  };
+  const ordersBy = byDealer(orders);
+  const paysBy = byDealer(pays);
+  return (dealers || []).map((d) => {
+    const os = ordersBy.get(d.id) || [];
+    const ps = paysBy.get(d.id) || [];
+    const { balance, overdue } = balanceFrom(os, ps);
+    const openOrders = os.filter((o) => Number(o.totalIncVat) - Number(o.paidAmount || 0) > 0.009).length;
+    const lastPaymentAt = ps.reduce((m, p) => (!m || p.createdAt > m ? p.createdAt : m), null);
+    return { ...d, riskLimit: d.riskLimit == null ? null : Number(d.riskLimit), balance, overdue, openOrders, lastPaymentAt };
+  });
 }
 
 /** FIFO: tahsilatı en eski vadeli açık siparişlerden başlayarak dağıtır. */

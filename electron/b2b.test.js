@@ -115,9 +115,11 @@ test("normalizeCodes: boşluk, büyük harf, tekrar, sınır", async () => {
 test("sipariş kalemleri: aynı ürün birleşir, geçersizler atılır, boş sepet reddedilir", async () => {
   const { cleanOrderItems } = await import("./b2b.js");
   assert.deepEqual(cleanOrderItems([{ id: "a1", qty: 2 }, { id: "a1", qty: 3 }, { id: "b'2", qty: 1 }, { id: "c3", qty: 0 }, { id: "d4", qty: 1.7 }]), [
-    { id: "a1", qty: 5 },
-    { id: "d4", qty: 1 },
+    { id: "a1", qty: 5, seen: null },
+    { id: "d4", qty: 1, seen: null },
   ]);
+  // Bayinin sepette gördüğü fiyat sunucuya gider (fiyat değiştiyse sipariş reddedilir).
+  assert.deepEqual(cleanOrderItems([{ id: "a1", qty: 1, price: 100.5 }]), [{ id: "a1", qty: 1, seen: 100.5 }]);
   assert.throws(() => cleanOrderItems([]), /boş/);
 });
 

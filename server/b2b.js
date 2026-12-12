@@ -9,7 +9,7 @@
 
 import express from "express";
 import * as b2b from "../electron/b2b.js";
-import { issueDealerToken, verifyDealerToken, loginBlocked, recordLoginResult, issueToken } from "./auth.js";
+import { issueDealerToken, verifyDealerToken, dealerTokenVersion, loginBlocked, recordLoginResult, issueToken } from "./auth.js";
 import { getUsers } from "../electron/db.js";
 
 const DEALER_CACHE_MS = 60 * 1000;
@@ -36,6 +36,9 @@ async function requireDealer(req, res, next) {
   try {
     const dealer = await activeDealer(did);
     if (!dealer) return res.status(401).json({ message: "Bayi hesabı kapalı. Satış temsilcinizle görüşün." });
+    // Şifre değiştiyse/sıfırlandıysa eski oturum geçersiz (inceleme #18).
+    const pv = dealerTokenVersion(token);
+    if (pv && dealer.pwv && pv !== dealer.pwv) return res.status(401).json({ message: "Şifreniz değişti, lütfen tekrar giriş yapın." });
     req.dealer = dealer;
     next();
   } catch (err) {
@@ -66,9 +69,10 @@ export function createB2bRouter() {
         const dealer = await b2b.devLoginDealer(login);
         if (!dealer) return res.status(401).json({ message: "DEV: aktif bayi bulunamadı." });
         dealerCache.set(dealer.id, { at: Date.now(), dealer });
-        return res.json({ token: issueDealerToken(dealer.id), dealer: dealerProfile(dealer) });
+        return res.json({ token: issueDealerToken(dealer.id, dealer.pwv), dealer: dealerProfile(dealer) });
       }
-      const key = `b2b:${login}`;
+      // Büyük/küçük harf ya da boşlukla ad başına deneme sınırı aşılamasın (inceleme #18).
+      const key = `b2b:${String(login || "").trim().toLocaleLowerCase("tr-TR")}`;
       if (loginBlocked(req, key)) {
         return res.status(429).json({ message: "Çok fazla hatalı deneme. Lütfen 15 dakika sonra tekrar deneyin." });
       }
@@ -76,7 +80,7 @@ export function createB2bRouter() {
       recordLoginResult(req, key, Boolean(dealer));
       if (!dealer) return res.status(401).json({ message: "Firma kodu/e-posta ya da şifre hatalı." });
       dealerCache.set(dealer.id, { at: Date.now(), dealer });
-      res.json({ token: issueDealerToken(dealer.id), dealer: dealerProfile(dealer) });
+      res.json({ token: issueDealerToken(dealer.id, dealer.pwv), dealer: dealerProfile(dealer) });
     } catch (err) {
       next(err);
     }
@@ -170,8 +174,11 @@ export function createB2bRouter() {
       const key = `b2b-pw:${req.dealer.id}`;
       if (loginBlocked(req, key)) return res.status(429).json({ message: "Çok fazla hatalı deneme. 15 dakika sonra tekrar deneyin." });
       try {
-        res.json(await b2b.changeDealerPassword(req.dealer.id, current, pw));
+        await b2b.changeDealerPassword(req.dealer.id, current, pw);
         recordLoginResult(req, key, true);
+        forgetDealer(req.dealer.id);
+        const fresh = await activeDealer(req.dealer.id);
+        res.json({ ok: true, token: issueDealerToken(req.dealer.id, fresh?.pwv) });
       } catch (err) {
         if (err.expose && /Mevcut şifre/.test(err.message)) recordLoginResult(req, key, false);
         throw err;

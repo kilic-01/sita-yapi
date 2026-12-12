@@ -59,7 +59,17 @@ app.use("/b2b-api", createB2bRouter());
 // Giriş hariç bütün /api istekleri imzalı oturum anahtarı ister (bkz. auth.js).
 app.use("/api", requireAuth);
 
-// ---------- B2B yönetimi (Sita Yapı çalışanları; yetki b2b.js'de: yönetici) ----------
+// ---------- B2B yönetimi (yalnız YÖNETİCİ hesapları) ----------
+// Okuma dahil bütün /api/b2b uçları yönetici ister: sipariş durumu, ödeme, iptal,
+// adet ve cari bilgileri teknisyen anahtarıyla erişilemesin (inceleme #1, 2026-12-12).
+app.use("/api/b2b", async (req, res, next) => {
+  try {
+    await handlers.requireAdmin(req.authUserId, "B2B yönetimi");
+    next();
+  } catch (err) {
+    res.status(403).json({ message: err.message });
+  }
+});
 app.get("/api/b2b/dealers", async (_req, res, next) => {
   try {
     res.json(await b2b.listDealers());
