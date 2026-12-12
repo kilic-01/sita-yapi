@@ -124,7 +124,7 @@ struct StockView: View {
                 // Önbellek tek seferlik dolduktan sonra hiç yenilenmiyordu —
                 // başka bir cihazdan yapılan stok değişiklikleri asla
                 // yansımazdı. Aşağı çekince gerçekten yeniden çekiyoruz.
-                _ = try? await StockCache.shared.reload()
+                if let all = try? await StockCache.shared.reload() { appState.refreshRecentStock(from: all) }
                 if isFiltering {
                     await search(query)
                 } else {
@@ -181,6 +181,7 @@ struct StockView: View {
         isLoadingDefault = true
         defer { isLoadingDefault = false }
         let all = (try? await StockCache.shared.all()) ?? []
+        appState.refreshRecentStock(from: all)
         lowStockItems = all
             .filter { ($0.quantity ?? 0) <= ($0.lowStockThreshold ?? 2) }
             .sorted {
@@ -427,6 +428,13 @@ struct StockItemDetailView: View {
             NavigationStack {
                 StockEditView(item: current, depots: depots, onSaved: { updated in
                     current = updated
+                    appState.addRecentStock(updated)
+                    // Kartta depo dağılımı da hemen güncellensin (eskiden yalnız
+                    // kart kapatılıp açılınca yenileniyordu, 2026-12-12).
+                    Task {
+                        await loadDepotRows()
+                        await refreshCurrent()
+                    }
                 })
             }
         }
@@ -466,6 +474,7 @@ struct StockItemDetailView: View {
             NavigationStack {
                 StockTransferView(item: current, depots: depots, onDone: { updated in
                     current = updated
+                    appState.addRecentStock(updated)
                     Task { await loadDepotRows() }
                 })
             }
@@ -524,6 +533,7 @@ struct StockItemDetailView: View {
                 body: Body(actingUserId: appState.currentUser?.id ?? "")
             )
             await StockCache.shared.remove(id: current.id)
+            appState.removeRecentStock(id: current.id)
             onDeleted()
             dismiss()
         } catch {

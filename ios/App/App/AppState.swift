@@ -31,6 +31,24 @@ final class AppState {
         AppState.saveRecent(recentStock, "sita-recent-stock")
     }
 
+    /// Silinen ürün "Son Bakılanlar"dan da çıksın (2026-12-12, canlıda görüldü).
+    func removeRecentStock(id: String) {
+        recentStock.removeAll { $0.id == id }
+        AppState.saveRecent(recentStock, "sita-recent-stock")
+    }
+
+    /// "Son Bakılanlar" kaydedilmiş eski kopyalar yerine güncel stoktan gösterilir;
+    /// artık olmayan (silinmiş) ürünler listeden düşer.
+    func refreshRecentStock(from all: [StockItem]) {
+        guard !all.isEmpty, !recentStock.isEmpty else { return }
+        let byId = Dictionary(all.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let fresh = recentStock.compactMap { byId[$0.id] }
+        if fresh.map(\.id) != recentStock.map(\.id) || fresh.map(\.quantity) != recentStock.map(\.quantity) || fresh.map(\.name) != recentStock.map(\.name) {
+            recentStock = fresh
+            AppState.saveRecent(recentStock, "sita-recent-stock")
+        }
+    }
+
     func addRecentAppointment(_ appt: Appointment) {
         recentAppointments = Array(([appt] + recentAppointments.filter { $0.id != appt.id }).prefix(5))
         AppState.saveRecent(recentAppointments, "sita-recent-appointments")
