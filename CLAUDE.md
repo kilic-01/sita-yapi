@@ -25,6 +25,8 @@ Kullanıcıyla her zaman **Türkçe** konuş. Proje 2026-11-15'te `~/Projeler/te
 - Push, GitHub sürümü ve mağaza işlemleri yalnız kullanıcı açıkça isteyince yapılır.
 - Şifre ve uygulamaya özel şifre girme. Mac notarize'ı kullanıcı kendi Terminal'inde çalıştırır.
 
+- **⚠️ B2B şifresiz giriş GEÇİCİ (2026-12-11):** DEV'de bayi ve yönetici paneli girişi şifre sormuyor. YAYINDAN ÖNCE şifre sistemi geri açılacak (docs/b2b/FAZ1.md "Yayın öncesi").
+
 ## Sık komutlar
 - **Android mobil:**
   `cd android && ./gradlew :app:assembleDebug --no-daemon --console=plain -q`
@@ -74,4 +76,4 @@ Mac'in LAN IP'si değişebiliyor; son değer 192.168.1.102. Mobil uygulamalardak
 3. **TV:** 1.0.2 Mi Box'a çıkmadı — iOS canlıya çıkarken senkron çıkacak (2026-11-16 kararı). Mi Box'ta USB hata ayıklama kapatılmalı.
    - **RLS KODU YAZILDI (2026-11-16, `7080802` masaüstü, `34b0fa3` TV), DEV'de uçtan uca denendi; DEV'e politikalar eklendi.** PROD'a SQL (docs/TV-ESLESTIRME.md) masaüstü 1.1.16 + TV 1.0.2 + Render yeniden dağıtımıyla aynı gün. Eski not: **RLS (`tv-yayin` kanalını özel yapmak) MASAÜSTÜ v1.1.16 İLE BİRLİKTE yapılacak (kullanıcı kararı, 2026-11-16).** Şu an kanal herkese açık: publishable anahtar TV APK'sında (GitHub'da açık) — anahtarı bilen TV'de içerik gösterebilir, TV'ye gidenleri (teklif/stok) dinleyebilir, sahte TV olabilir. Gerekenler aynı anda: Supabase PROD'da private kanal + realtime.messages politikası, TV'ye kimlik (giriş/JWT), masaüstü ve sunucunun kanala `private: true` ile bağlanması. Yalnız Supabase tarafı değişirse canlı masaüstü v1.1.15 TV'ye yayın yapamaz.
 4. **Mobil:** Kaydırma hareketleri, takvim ve teklif detayı gerçek telefonda kullanıcıyla birlikte denenmeli.
-5. **Depo kamerası (2026-11-15):** DVR 78.161.19.251:15541'e bu Mac'ten ulaşılamıyor (tüm portlar zaman aşımı). Kullanıcı depoda kontrol edecek: DVR/modem açık mı, depo dış IP'si değişti mi, port yönlendirmesi duruyor mu. Kod tarafında `electron/camera.js` hata mesajları düzeltildi (anlaşılır Türkçe mesaj, RTSP şifresi gizlenir).
+5. **Kameralar (güncel 2026-12-12):** **Yeni depo** DVR'ı **Dahua** (DMSS), yerel 192.168.0.100 (RTSP 554), yeni deponun dış IP'si 88.235.9.119; dışarıdan yalnız 37777 açık → modemde 15541→192.168.0.100:554 yönlendirmesi gerekiyor. DEV'de ayrı "Yeni Depo" kaydı açıldı (şifreyi kullanıcı girecek). Ümraniye Depo kaydı (78.161.19.251:15541, XMEye) AYRI ve dokunulmadı. Masaüstüne Dahua deseni eklendi (yayınlanmadı). Ümraniye için Eski not — DVR 78.161.19.251:15541'e bu Mac'ten ulaşılamıyor (tüm portlar zaman aşımı). Kullanıcı depoda kontrol edecek: DVR/modem açık mı, depo dış IP'si değişti mi, port yönlendirmesi duruyor mu. Kod tarafında `electron/camera.js` hata mesajları düzeltildi (anlaşılır Türkçe mesaj, RTSP şifresi gizlenir).
