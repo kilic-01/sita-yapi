@@ -250,6 +250,7 @@ fun StockDetailScreen(appState: AppState, stockId: String, navController: NavCon
                         try {
                             Repository.deleteStockItem(stockId, appState.currentUser?.id.orEmpty())
                             StockCache.remove(stockId)
+                            appState.removeRecentStock(stockId)
                             navController.popBackStack()
                         } catch (e: Exception) {
                             error = e.message

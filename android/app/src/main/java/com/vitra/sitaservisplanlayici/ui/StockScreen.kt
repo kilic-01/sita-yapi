@@ -92,7 +92,7 @@ private fun StockListScreen(appState: AppState, navController: NavController) {
 
     LaunchedEffect(Unit) {
         try {
-            allItems = StockCache.all()
+            allItems = StockCache.all().also { appState.refreshRecentStock(it) }
             error = null
         } catch (e: Exception) {
             error = "Stok yüklenemedi: ${e.message}"

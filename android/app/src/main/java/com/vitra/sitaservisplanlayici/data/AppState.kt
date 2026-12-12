@@ -36,6 +36,23 @@ class AppState(private val context: Context) {
     var recentAppointments by mutableStateOf(loadRecent<Appointment>("recent-appointments"))
         private set
 
+    /** Silinen ürün "Son Bakılanlar"dan da çıksın (2026-12-12). */
+    fun removeRecentStock(id: String) {
+        recentStock = recentStock.filter { it.id != id }
+        prefs.edit().putString("recent-stock", ApiClient.json.encodeToString(recentStock)).apply()
+    }
+
+    /** "Son Bakılanlar" eski kopyalar yerine güncel stoktan; silinen ürünler düşer. */
+    fun refreshRecentStock(all: List<StockItem>) {
+        if (all.isEmpty() || recentStock.isEmpty()) return
+        val byId = all.associateBy { it.id }
+        val fresh = recentStock.mapNotNull { byId[it.id] }
+        if (fresh != recentStock) {
+            recentStock = fresh
+            prefs.edit().putString("recent-stock", ApiClient.json.encodeToString(recentStock)).apply()
+        }
+    }
+
     fun addRecentStock(item: StockItem) {
         recentStock = (listOf(item) + recentStock.filter { it.id != item.id }).take(5)
         prefs.edit().putString("recent-stock", ApiClient.json.encodeToString(recentStock)).apply()
