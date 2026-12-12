@@ -1784,6 +1784,40 @@ export async function setStockItems(list, actingUserId) {
   return result;
 }
 
+// ---------- Çift kayıt koruması (2026-12-12) ----------
+// Sayımda var olan bir ürün yeniden açılmaya çalışıldı; aynı barkod iki ürüne
+// verilebiliyordu (barkodla arama o barkodda tamamen bozuluyordu). Ürün kodu
+// (büyük/küçük harf ve baştaki/sondaki boşluk fark etmez) ve barkod artık tek.
+// Masaüstü, iOS, Android ve CSV içe aktarma bu iki fonksiyondan geçtiği için
+// hepsi korunur.
+function likeExact(v) {
+  return String(v).replace(/[\\%_]/g, (c) => "\\" + c);
+}
+export async function assertStockUnique({ code, barcode }, exceptId = null) {
+  const c = String(code ?? "").trim();
+  if (c) {
+    let q = supabase.from("stockItems").select("id,code,name").ilike("code", likeExact(c)).limit(1);
+    if (exceptId) q = q.neq("id", exceptId);
+    const { data, error } = await q;
+    if (error) throw new Error(error.message);
+    if (data?.length) {
+      throw new Error(
+        exceptId
+          ? `Bu ürün kodu başka bir üründe kullanılıyor: ${data[0].code} — ${data[0].name || ""}.`
+          : `Bu ürün zaten kayıtlı: ${data[0].code} — ${data[0].name || ""}. Yeni ürün açmak yerine o ürünü açıp adedini güncelleyin.`
+      );
+    }
+  }
+  const b = String(barcode ?? "").trim();
+  if (b) {
+    let q = supabase.from("stockItems").select("id,code,name").eq("barcode", b).limit(1);
+    if (exceptId) q = q.neq("id", exceptId);
+    const { data, error } = await q;
+    if (error) throw new Error(error.message);
+    if (data?.length) throw new Error(`Bu barkod başka bir üründe kayıtlı: ${data[0].code} — ${data[0].name || ""}.`);
+  }
+}
+
 export async function addStockItem(item, actingUserId) {
   // "depotId"/"quantity" artık burada DOĞRUDAN yazılmıyor — bir ürünün
   // birden fazla depoda farklı miktarlarda durabilmesi için gerçek kaynak
@@ -1795,6 +1829,9 @@ export async function addStockItem(item, actingUserId) {
   // "depots" (çoklu depo — ör. hem dükkan hem şantiye) varsa onlar,
   // yoksa geriye dönük uyumluluk için tekil "depotId"/"quantity" kullanılır.
   const { depotId, quantity, depots, ...rest } = item;
+  if (rest.code != null) rest.code = String(rest.code).trim();
+  if (rest.barcode != null) rest.barcode = String(rest.barcode).trim() || null;
+  await assertStockUnique({ code: rest.code, barcode: rest.barcode });
   const row = { id: uuid(), ...rest, quantity: 0 };
   let { data, error } = await supabase.from("stockItems").insert({ ...row, ...stampCreatedPatch(actingUserId) }).select().single();
   if (error && isMissingColumnError(error, "createdBy")) {
@@ -2062,6 +2099,16 @@ export async function updateStockItem(id, patch, actingUserId) {
   // olarak yorumlanıp oraya yönlendirilir; "depotId" yoksa (hangi depoyu
   // kastettiği belirsiz) sessizce yok sayılır.
   const { quantity, depotId, ...rest } = patch;
+  if (rest.code !== undefined && rest.code !== null) rest.code = String(rest.code).trim();
+  if (rest.barcode !== undefined && rest.barcode !== null) rest.barcode = String(rest.barcode).trim() || null;
+  // Yalnız DEĞİŞEN kod/barkod denetlenir: eski istemciler (ör. canlıdaki masaüstü)
+  // bütün alanları gönderiyor; mevcut çift kayıtlar düzenlenemez hâle gelmesin.
+  if ((rest.code !== undefined && rest.code !== null) || rest.barcode) {
+    const { data: cur } = await supabase.from("stockItems").select("code,barcode").eq("id", id).maybeSingle();
+    const codeChanged = rest.code != null && String(rest.code).trim().toLowerCase() !== String(cur?.code ?? "").trim().toLowerCase();
+    const barcodeChanged = rest.barcode && String(rest.barcode) !== String(cur?.barcode ?? "").trim();
+    await assertStockUnique({ code: codeChanged ? rest.code : null, barcode: barcodeChanged ? rest.barcode : null }, id);
+  }
   let data;
   if (Object.keys(rest).length > 0) {
     let { data: updated, error } = await supabase
