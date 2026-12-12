@@ -209,6 +209,12 @@ object Repository {
 
     suspend fun updateStockItem(id: String, patch: StockPatch): StockItem = ApiClient.put("/stock/$id", patch)
 
+    /** Yalnız DEĞİŞEN alanlarla güncelleme (2026-12-12): boşaltılan alan açıkça null gider. */
+    suspend fun patchStockItem(id: String, body: kotlinx.serialization.json.JsonObject): StockItem = ApiClient.put("/stock/$id", body)
+
+    /** Ürünün güncel hâli — önbellekteki kopya başka cihazdan yapılan değişikliği bilmeyebilir. */
+    suspend fun getStockItem(id: String): StockItem = ApiClient.get("/stock/$id")
+
     @Serializable
     data class ActingUserIdBody(val actingUserId: String)
 
@@ -248,13 +254,15 @@ object Repository {
     // (e-posta, ödeme/garanti şartları, IBAN, genel indirim…) gönderilmediği
     // için sunucuda olduğu gibi kalır (PUT /quotes/:id kısmi güncelleme yapıyor).
     @Serializable
+    // Yalnız DEĞİŞEN alanlar dolu gönderilir (2026-12-12); null alanlar JSON'a
+    // yazılmaz (explicitNulls=false) — aynı teklif başka yerde değiştiyse ezilmez.
     data class QuotePatch(
-        val customerName: String,
-        val contactName: String,
-        val customerPhone: String,
-        val customerAddress: String,
-        val validityDays: Int,
-        val items: List<QuoteItem>,
+        val customerName: String? = null,
+        val contactName: String? = null,
+        val customerPhone: String? = null,
+        val customerAddress: String? = null,
+        val validityDays: Int? = null,
+        val items: List<QuoteItem>? = null,
         val actingUserId: String
     )
 

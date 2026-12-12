@@ -1,5 +1,6 @@
 package com.vitra.sitaservisplanlayici.ui.more
 
+import com.vitra.sitaservisplanlayici.data.playScanError
 import com.vitra.sitaservisplanlayici.data.trDate
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -374,6 +375,7 @@ private fun ZimmetCreateDialog(
     var selectedDepotId by remember { mutableStateOf<String?>(null) }
     var depotMenuExpanded by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val soundView = androidx.compose.ui.platform.LocalView.current
 
     LaunchedEffect(Unit) {
         depots = try { Repository.listDepots() } catch (_: Exception) { emptyList() }
@@ -608,6 +610,7 @@ private fun ZimmetCreateDialog(
                             query = ""
                             searchResults = emptyList()
                         } else {
+                            soundView.playScanError()
                             errorMessage = "Bu barkoda ait ürün bulunamadı: $code"
                         }
                     } catch (e: Exception) {

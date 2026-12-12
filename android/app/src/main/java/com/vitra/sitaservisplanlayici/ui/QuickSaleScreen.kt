@@ -1,5 +1,6 @@
 package com.vitra.sitaservisplanlayici.ui
 
+import com.vitra.sitaservisplanlayici.data.playScanError
 import android.media.AudioManager
 import android.media.ToneGenerator
 import androidx.compose.foundation.layout.Arrangement
@@ -96,6 +97,7 @@ fun QuickSaleScreen(appState: AppState, navController: NavController) {
     var searchResults by remember { mutableStateOf<List<StockItem>>(emptyList()) }
     var depots by remember { mutableStateOf<List<Depot>>(emptyList()) }
     val scope = rememberCoroutineScope()
+    val soundView = androidx.compose.ui.platform.LocalView.current
 
     LaunchedEffect(Unit) {
         depots = try { Repository.listDepots() } catch (_: Exception) { emptyList() }
@@ -429,8 +431,11 @@ fun QuickSaleScreen(appState: AppState, navController: NavController) {
                             // bir "ding" sesi — kullanıcı satışın gerçekten
                             // kaydedildiğini anında anlasın diye.
                             try {
-                                ToneGenerator(AudioManager.STREAM_NOTIFICATION, ToneGenerator.MAX_VOLUME)
-                                    .startTone(ToneGenerator.TONE_PROP_ACK, 150)
+                                // Her çalışta yeni ToneGenerator açılıyordu ve kapatılmıyordu
+                                // (ses kaynağı sızıntısı) — ton bitince serbest bırakılır.
+                                val tone = ToneGenerator(AudioManager.STREAM_NOTIFICATION, ToneGenerator.MAX_VOLUME)
+                                tone.startTone(ToneGenerator.TONE_PROP_ACK, 150)
+                                android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ tone.release() }, 400)
                             } catch (_: Exception) {
                             }
                             completedMessage = message
@@ -463,6 +468,7 @@ fun QuickSaleScreen(appState: AppState, navController: NavController) {
                         return@launch
                     }
                     if (stockItem == null) {
+                        soundView.playScanError()
                         barcodeError = "Bu barkoda ait ürün bulunamadı: $code"
                         showBarcodeDialog = false
                     } else {

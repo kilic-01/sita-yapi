@@ -140,6 +140,26 @@ fun android.view.View.hapticConfirm() {
     performHapticFeedback(if (android.os.Build.VERSION.SDK_INT >= 30) android.view.HapticFeedbackConstants.CONFIRM else android.view.HapticFeedbackConstants.VIRTUAL_KEY)
 }
 
+/**
+ * Barkod hata sesi (2026-12-12, kullanıcı seçimi: Android "NFC başarısız"):
+ * barkod bulunamadığında ya da başka üründe kayıtlıysa çalar. Ses uygulamanın
+ * içinde (res/raw/scan_error.ogg, AOSP — Apache 2.0); telefon markasına göre
+ * değişmez. Sessiz moddaysa çalmaz (bildirim ses akışı), yine de titreşir.
+ */
+fun android.view.View.playScanError() {
+    hapticReject()
+    try {
+        val attrs = android.media.AudioAttributes.Builder()
+            .setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION_EVENT)
+            .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
+        val player = android.media.MediaPlayer.create(context, com.vitra.sitaservisplanlayici.R.raw.scan_error, attrs, android.media.AudioManager.AUDIO_SESSION_ID_GENERATE)
+        player?.setOnCompletionListener { it.release() }
+        player?.start()
+    } catch (_: Exception) {
+    }
+}
+
 fun android.view.View.hapticReject() {
     performHapticFeedback(if (android.os.Build.VERSION.SDK_INT >= 30) android.view.HapticFeedbackConstants.REJECT else android.view.HapticFeedbackConstants.LONG_PRESS)
 }

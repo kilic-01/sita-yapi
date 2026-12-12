@@ -49,6 +49,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import com.vitra.sitaservisplanlayici.data.AppState
+import com.vitra.sitaservisplanlayici.data.Quote
 import com.vitra.sitaservisplanlayici.data.QuoteItem
 import com.vitra.sitaservisplanlayici.data.Repository
 import com.vitra.sitaservisplanlayici.data.StockCache
@@ -121,6 +122,7 @@ fun QuoteCreateScreen(appState: AppState, navController: NavController, editQuot
     val totals = computeQuoteTotals(lines.map { it.toItem() })
     val isEditing = editQuoteId != null
     var isLoadingQuote by remember { mutableStateOf(isEditing) }
+    var original by remember { mutableStateOf<Quote?>(null) } // düzenleme açıldığındaki hâl
     LaunchedEffect(editQuoteId) {
         if (editQuoteId == null) return@LaunchedEffect
         try {
@@ -128,6 +130,7 @@ fun QuoteCreateScreen(appState: AppState, navController: NavController, editQuot
             if (q == null) {
                 error = "Teklif bulunamadı."
             } else {
+                original = q
                 customerName = q.customerName.orEmpty()
                 contactName = q.contactName.orEmpty()
                 customerPhone = q.customerPhone.orEmpty()
@@ -319,12 +322,12 @@ fun QuoteCreateScreen(appState: AppState, navController: NavController, editQuot
                                 Repository.updateQuote(
                                     editQuoteId,
                                     Repository.QuotePatch(
-                                        customerName = customerName.trim(),
-                                        contactName = contactName.trim(),
-                                        customerPhone = customerPhone.trim(),
-                                        customerAddress = customerAddress.trim(),
-                                        validityDays = validityDays,
-                                        items = items,
+                                        customerName = customerName.trim().takeIf { it != original?.customerName.orEmpty() },
+                                        contactName = contactName.trim().takeIf { it != original?.contactName.orEmpty() },
+                                        customerPhone = customerPhone.trim().takeIf { it != original?.customerPhone.orEmpty() },
+                                        customerAddress = customerAddress.trim().takeIf { it != original?.customerAddress.orEmpty() },
+                                        validityDays = validityDays.takeIf { it != original?.validityDays },
+                                        items = items.takeIf { it != original?.items },
                                         actingUserId = user?.id.orEmpty()
                                     )
                                 )

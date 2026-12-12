@@ -1,5 +1,7 @@
 package com.vitra.sitaservisplanlayici.ui
 
+import com.vitra.sitaservisplanlayici.data.playScanError
+import com.vitra.sitaservisplanlayici.data.Repository
 import com.vitra.sitaservisplanlayici.data.hapticConfirm
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -168,9 +170,13 @@ private fun StockListScreen(appState: AppState, navController: NavController) {
             title = "Barkod ile Ara",
             onDismiss = { showBarcodeDialog = false },
             onScan = { code ->
-                scanView.hapticConfirm()
                 showBarcodeDialog = false
                 query = code
+                // Bu barkodla kayıtlı ürün yoksa hata sesi (2026-12-12).
+                scope.launch {
+                    val found = try { Repository.stockByBarcode(code.trim()) } catch (_: Exception) { null }
+                    if (found == null) scanView.playScanError() else scanView.hapticConfirm()
+                }
             }
         )
     }

@@ -1,5 +1,6 @@
 package com.vitra.sitaservisplanlayici.ui
 
+import com.vitra.sitaservisplanlayici.data.playScanError
 import com.vitra.sitaservisplanlayici.data.trDateTime
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -73,12 +74,24 @@ fun StockDetailScreen(appState: AppState, stockId: String, navController: NavCon
     val isAdmin = appState.currentUser?.role == "admin"
 
     suspend fun reloadDepotRows() {
-        depotRows = try { Repository.listStockItemDepots(stockId) } catch (_: Exception) { emptyList() }
+        depotRows = try {
+            Repository.listStockItemDepots(stockId)
+        } catch (_: Exception) {
+            // Sessiz geçilmez: depo dağılımı boş görünüp kullanıcı yanlış adet sanmasın.
+            error = "Depo bilgileri yüklenemedi. İnternet bağlantısını kontrol edip ekrana yeniden girin."
+            emptyList()
+        }
     }
 
     LaunchedEffect(stockId) {
         try {
             item = StockCache.all().firstOrNull { it.id == stockId }
+            // Önbellekteki kopya eski olabilir (başka cihazdan barkod/ad değişmiş olabilir) — güncelini al.
+            try {
+                val fresh = Repository.getStockItem(stockId)
+                item = fresh
+                StockCache.upsert(fresh)
+            } catch (_: Exception) { /* sunucu eskiyse önbellekteki kopyayla devam */ }
             item?.let { appState.addRecentStock(it) }
             depots = Repository.listDepots()
             reloadDepotRows()
@@ -333,6 +346,7 @@ private fun StockEditForm(
     var showTransferDialog by remember { mutableStateOf(false) }
     val actingUserId = appState.currentUser?.id.orEmpty()
     val scope = rememberCoroutineScope()
+    val soundView = androidx.compose.ui.platform.LocalView.current
 
     // Bir ürün birden fazla depoda farklı miktarlarda durabiliyor — "Miktar"
     // artık tek bir alan değil, bu satır listesi üzerinden düzenleniyor.
@@ -412,18 +426,26 @@ private fun StockEditForm(
                     error = null
                     scope.launch {
                         try {
-                            var updated = Repository.updateStockItem(
-                                item.id,
-                                Repository.StockPatch(
-                                    name = name.trim(),
-                                    code = code.trim().ifBlank { null },
-                                    unit = unit.trim().ifBlank { null },
-                                    category = category.trim(),
-                                    lowStockThreshold = lowStockThreshold.toIntOrNull(),
-                                    barcode = barcode.trim().ifBlank { null },
-                                    price = price.toLocaleDoubleOrNull()
-                                )
-                            )
+                            // Yalnız DEĞİŞEN alanlar gönderilir (2026-12-12): önceden bütün alanlar
+                            // geri yazılıyordu; ekran eski bir kopyadan açıldıysa başka cihazda
+                            // yapılan değişiklikler eziliyordu. Boşaltılan alan açıkça null gider.
+                            val body = kotlinx.serialization.json.buildJsonObject {
+                                fun str(key: String, now: String, was: String?) {
+                                    if (now != (was ?: "")) put(key, if (now.isBlank()) kotlinx.serialization.json.JsonNull else kotlinx.serialization.json.JsonPrimitive(now))
+                                }
+                                str("name", name.trim(), item.name)
+                                str("code", code.trim(), item.code)
+                                str("unit", unit.trim(), item.unit ?: "adet")
+                                str("category", category.trim(), item.category)
+                                str("barcode", barcode.trim(), item.barcode)
+                                val thr = lowStockThreshold.toIntOrNull()
+                                if (thr != item.lowStockThreshold) put("lowStockThreshold", thr?.let { kotlinx.serialization.json.JsonPrimitive(it) } ?: kotlinx.serialization.json.JsonNull)
+                                val pr = price.toLocaleDoubleOrNull()
+                                if (pr != (item.price ?: 0.0) && !(pr == null && item.price == null)) put("price", pr?.let { kotlinx.serialization.json.JsonPrimitive(it) } ?: kotlinx.serialization.json.JsonNull)
+                                put("actingUserId", kotlinx.serialization.json.JsonPrimitive(actingUserId))
+                            }
+                            var updated = if (body.size > 1) Repository.patchStockItem(item.id, body)
+                                else (try { Repository.getStockItem(item.id) } catch (_: Exception) { item })
                             val removed = originalRows.filter { o -> o.depotId != null && depotRows.none { it.depotId == o.depotId } }
                             for (row in removed) {
                                 Repository.removeStockItemDepot(item.id, row.depotId!!, actingUserId)
@@ -462,7 +484,16 @@ private fun StockEditForm(
             title = "Barkod Ekle",
             onDismiss = { showBarcodeScanner = false },
             onScan = { code ->
-                barcode = code
+                // Başka üründe kayıtlı barkod bu ürüne verilmesin (2026-12-12).
+                scope.launch {
+                    val other = try { Repository.stockByBarcode(code.trim()) } catch (_: Exception) { null }
+                    if (other != null && other.id != item.id) {
+                        soundView.playScanError()
+                        error = "Bu barkod zaten başka bir ürüne (${other.name ?: other.code ?: ""}) kayıtlı."
+                    } else {
+                        barcode = code
+                    }
+                }
                 showBarcodeScanner = false
             }
         )
