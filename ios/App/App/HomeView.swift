@@ -596,6 +596,12 @@ actor StockCache {
         cached = items
     }
 
+    /// Silinen ürün önbellekten de çıksın; yoksa arama ve liste onu uygulama
+    /// kapanana kadar göstermeye devam ediyordu (2026-12-12, canlıda yaşandı).
+    func remove(id: String) {
+        cached?.removeAll { $0.id == id }
+    }
+
     func invalidate(id: String, newQuantity: Double) {
         guard var items = cached, let idx = items.firstIndex(where: { $0.id == id }) else { return }
         items[idx].quantity = newQuantity

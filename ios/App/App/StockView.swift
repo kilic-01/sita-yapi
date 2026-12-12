@@ -523,6 +523,7 @@ struct StockItemDetailView: View {
                 "/stock/\(current.id)",
                 body: Body(actingUserId: appState.currentUser?.id ?? "")
             )
+            await StockCache.shared.remove(id: current.id)
             onDeleted()
             dismiss()
         } catch {
