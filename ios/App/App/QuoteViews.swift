@@ -418,20 +418,24 @@ struct QuoteCreateView: View {
             .map { var i = $0; i.code = (i.code ?? "").trimmingCharacters(in: .whitespaces); return i }
             .filter { !($0.description ?? "").isEmpty || !($0.code ?? "").isEmpty || ($0.unitPrice ?? 0) > 0 }
         if let q = editing {
+            // Yalnız DEĞİŞEN alanlar gönderilir (2026-12-12): nil alanlar JSON'a
+            // hiç yazılmaz — aynı teklif masaüstünde değiştirildiyse ezilmesin.
             struct QuotePatch: Encodable {
-                let customerName: String; let contactName: String; let customerPhone: String
-                let customerAddress: String; let validityDays: Int; let items: [QuoteItem]; let actingUserId: String
+                var customerName: String?; var contactName: String?; var customerPhone: String?
+                var customerAddress: String?; var validityDays: Int?; var items: [QuoteItem]?; let actingUserId: String
             }
+            let enc = JSONEncoder()
+            let itemsChanged = (try? enc.encode(cleanedItems)) != (try? enc.encode(q.items ?? []))
+            let newName = customerName.trimmingCharacters(in: .whitespaces)
+            var patch = QuotePatch(actingUserId: appState.currentUser?.id ?? "")
+            if newName != (q.customerName ?? "") { patch.customerName = newName }
+            if contactName != (q.contactName ?? "") { patch.contactName = contactName }
+            if customerPhone != (q.customerPhone ?? "") { patch.customerPhone = customerPhone }
+            if customerAddress != (q.customerAddress ?? "") { patch.customerAddress = customerAddress }
+            if validityDays != (q.validityDays ?? 0) { patch.validityDays = validityDays }
+            if itemsChanged { patch.items = cleanedItems }
             do {
-                let updated: Quote = try await APIClient.shared.put("/quotes/\(q.id)", body: QuotePatch(
-                    customerName: customerName.trimmingCharacters(in: .whitespaces),
-                    contactName: contactName,
-                    customerPhone: customerPhone,
-                    customerAddress: customerAddress,
-                    validityDays: validityDays,
-                    items: cleanedItems,
-                    actingUserId: appState.currentUser?.id ?? ""
-                ))
+                let updated: Quote = try await APIClient.shared.put("/quotes/\(q.id)", body: patch)
                 onUpdated(updated)
                 dismiss()
             } catch {

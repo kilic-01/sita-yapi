@@ -312,6 +312,7 @@ struct QuickSaleView: View {
     private func addScannedItem(_ code: String) async {
         do {
             guard let stockItem = try await APIClient.shared.stockItem(byBarcode: code) else {
+                ScanSound.error()
                 scanErrorMessage = "Bu barkoda ait ürün bulunamadı: \(code)"
                 return
             }

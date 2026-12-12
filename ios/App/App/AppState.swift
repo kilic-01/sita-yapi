@@ -1,6 +1,7 @@
 import Foundation
 import UIKit
 import Observation
+import AudioToolbox
 
 @Observable
 final class AppState {
@@ -120,4 +121,23 @@ enum Haptics {
     static func success() { UINotificationFeedbackGenerator().notificationOccurred(.success) }
     static func warning() { UINotificationFeedbackGenerator().notificationOccurred(.warning) }
     static func tap() { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
+}
+
+/// Barkod hata sesi (2026-12-12, kullanıcı seçimi: iOS "NFC kart hatası"):
+/// barkod bulunamadığında ya da başka üründe kayıtlıysa çalar. iPhone'un kendi
+/// sistem sesi — sessiz moddayken ses çıkmaz, yalnız titreşir.
+enum ScanSound {
+    private static let errorID: SystemSoundID = {
+        var id: SystemSoundID = 0
+        let url = URL(fileURLWithPath: "/System/Library/Audio/UISounds/NFCCardError.caf")
+        if AudioServicesCreateSystemSoundID(url as CFURL, &id) != noErr || id == 0 {
+            id = 1053 // dosya yoksa (eski iOS) klasik "olumsuz" sistem sesi
+        }
+        return id
+    }()
+
+    static func error() {
+        AudioServicesPlaySystemSound(errorID)
+        Haptics.warning()
+    }
 }

@@ -588,6 +588,14 @@ actor StockCache {
         return items
     }
 
+    /// Kaydedilen ürünü önbellekte yerinde günceller — 10 binlik listeyi
+    /// yeniden indirmeden; liste bir sonraki açılışta güncel kopyayı gösterir.
+    func upsert(_ item: StockItem) {
+        guard var items = cached else { return }
+        if let idx = items.firstIndex(where: { $0.id == item.id }) { items[idx] = item } else { items.append(item) }
+        cached = items
+    }
+
     func invalidate(id: String, newQuantity: Double) {
         guard var items = cached, let idx = items.firstIndex(where: { $0.id == id }) else { return }
         items[idx].quantity = newQuantity

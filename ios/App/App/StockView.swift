@@ -236,7 +236,7 @@ struct StockView: View {
                 Haptics.success()
                 scannedItem = item
             } else {
-                Haptics.warning()
+                ScanSound.error()
                 scanErrorMessage = "Bu barkoda ait ürün bulunamadı: \(code)"
             }
         } catch {
@@ -471,7 +471,17 @@ struct StockItemDetailView: View {
             }
         }
         .task { await loadDepotRows() }
+        .task { await refreshCurrent() }
         .task { appState.addRecentStock(current) }
+    }
+
+    /// Liste/önbellekten gelen kopya eski olabilir (başka cihazdan barkod/adet
+    /// değişmiş olabilir) — sayfa açılınca ürünün güncel hâlini sunucudan al.
+    private func refreshCurrent() async {
+        if let fresh: StockItem = try? await APIClient.shared.get("/stock/\(current.id)") {
+            current = fresh
+            await StockCache.shared.upsert(fresh)
+        }
     }
 
     private func loadDepotRows() async {
@@ -486,6 +496,7 @@ struct StockItemDetailView: View {
     private func assignBarcode(_ code: String) async {
         do {
             if let existing = try await APIClient.shared.stockItem(byBarcode: code), existing.id != current.id {
+                ScanSound.error()
                 barcodeErrorMessage = "Bu barkod zaten başka bir ürüne (\(existing.name ?? existing.code ?? "")) kayıtlı."
                 return
             }
@@ -495,7 +506,8 @@ struct StockItemDetailView: View {
                 body: Body(barcode: code, actingUserId: appState.currentUser?.id ?? "")
             )
             current = updated
-            _ = try? await StockCache.shared.reload()
+            await StockCache.shared.upsert(updated)
+            Haptics.success()
         } catch {
             barcodeErrorMessage = error.turkishMessage
         }
@@ -550,11 +562,18 @@ struct StockEditView: View {
     @State private var depotRows: [DepotRow] = []
     @State private var originalRows: [DepotRow] = []
     @State private var isLoadingDepotRows = true
+    @State private var depotLoadFailed = false
 
     private let itemId: String
+    // Form açıldığındaki değerler — kaydederken yalnız DEĞİŞEN alanlar gönderilir.
+    // Önceden bütün alanlar gönderiliyordu: form eski bir kopyadan açıldıysa
+    // (ör. başka cihazdan barkod eklendikten sonra) adet kaydedilirken boş
+    // barkod geri yazılıp eklenen barkod siliniyordu (2026-12-12 sayım hatası).
+    private let original: StockItem
 
     init(item: StockItem, depots: [Depot], onSaved: @escaping (StockItem) -> Void) {
         self.itemId = item.id
+        self.original = item
         _depots = State(initialValue: depots)
         self.onSaved = onSaved
         _code = State(initialValue: item.code ?? "")
@@ -618,12 +637,20 @@ struct StockEditView: View {
                 } label: {
                     if isSaving { ProgressView() } else { Text("Kaydet").bold() }
                 }
-                .disabled(isSaving || code.trimmingCharacters(in: .whitespaces).isEmpty)
+                .disabled(isSaving || depotLoadFailed || code.trimmingCharacters(in: .whitespaces).isEmpty)
             }
         }
         .sheet(isPresented: $showBarcodeScanner) {
             BarcodeScannerSheet(title: "Barkod Tara") { code in
-                barcode = code
+                // Başka üründe kayıtlı barkod bu ürüne verilmesin (2026-12-12).
+                Task {
+                    if let other = try? await APIClient.shared.stockItem(byBarcode: code), other.id != itemId {
+                        ScanSound.error()
+                        errorMessage = "Bu barkod zaten başka bir ürüne (\(other.name ?? other.code ?? "")) kayıtlı."
+                    } else {
+                        barcode = code
+                    }
+                }
             }
         }
         .task {
@@ -632,7 +659,17 @@ struct StockEditView: View {
             }
         }
         .task {
-            let rows: [StockItemDepot] = (try? await APIClient.shared.get("/stock/\(itemId)/depots")) ?? []
+            // Depo bilgisi yüklenemezse (zayıf internet) ekran BOŞ açılıp
+            // kaydedilince adetler yanlış yazılmasın — kullanıcıya söyle, kaydı kilitle.
+            let rows: [StockItemDepot]
+            do {
+                rows = try await APIClient.shared.get("/stock/\(itemId)/depots")
+                depotLoadFailed = false
+            } catch {
+                rows = []
+                depotLoadFailed = true
+                errorMessage = "Depo bilgileri yüklenemedi. İnternet bağlantısını kontrol edip ekranı kapatıp yeniden açın."
+            }
             let mapped = rows.map { row -> DepotRow in
                 let qty = Int(row.quantity ?? 0)
                 return DepotRow(depotId: row.depotId, quantity: qty > 0 ? String(qty) : "")
@@ -648,30 +685,32 @@ struct StockEditView: View {
         errorMessage = nil
         defer { isSaving = false }
         do {
-            struct Body: Encodable {
-                let code: String
-                let name: String
-                let unit: String
-                let category: String
-                let price: Double?
-                let barcode: String
-                let lowStockThreshold: Double?
-                let actingUserId: String
-            }
             let actingUserId = appState.currentUser?.id ?? ""
-            var updated: StockItem = try await APIClient.shared.put(
-                "/stock/\(itemId)",
-                body: Body(
-                    code: code.trimmingCharacters(in: .whitespaces),
-                    name: name.trimmingCharacters(in: .whitespaces),
-                    unit: unit.trimmingCharacters(in: .whitespaces),
-                    category: category.trimmingCharacters(in: .whitespaces),
-                    price: Double(price.replacingOccurrences(of: ",", with: ".")),
-                    barcode: barcode.trimmingCharacters(in: .whitespaces),
-                    lowStockThreshold: Double(lowStockThreshold.replacingOccurrences(of: ",", with: ".")),
-                    actingUserId: actingUserId
-                )
-            )
+            let trim = { (s: String) in s.trimmingCharacters(in: .whitespaces) }
+            let num = { (s: String) in Double(s.replacingOccurrences(of: ",", with: ".")) }
+            var patch = StockPatch(actingUserId: actingUserId)
+            if trim(code) != (original.code ?? "") { patch.strings["code"] = trim(code) }
+            if trim(name) != (original.name ?? "") { patch.strings["name"] = trim(name) }
+            if trim(unit) != (original.unit ?? "adet") { patch.strings["unit"] = trim(unit) }
+            if trim(category) != (original.category ?? "") { patch.strings["category"] = trim(category) }
+            if trim(barcode) != (original.barcode ?? "") {
+                // Boşaltılan barkod veritabanında null olsun (boş metin değil).
+                if trim(barcode).isEmpty { patch.nulls.insert("barcode") } else { patch.strings["barcode"] = trim(barcode) }
+            }
+            if num(price) != original.price {
+                if let v = num(price) { patch.numbers["price"] = v } else { patch.nulls.insert("price") }
+            }
+            if num(lowStockThreshold) != original.lowStockThreshold {
+                if let v = num(lowStockThreshold) { patch.numbers["lowStockThreshold"] = v } else { patch.nulls.insert("lowStockThreshold") }
+            }
+            // Ürün bilgisi değişmediyse yalnız güncel hâli çekilir (adet değişikliği aşağıda).
+            var updated: StockItem
+            if patch.isEmpty {
+                // Sunucu henüz bu ucu bilmiyorsa (eski sürüm) formdaki hâlle devam et.
+                updated = (try? await APIClient.shared.get("/stock/\(itemId)")) ?? original
+            } else {
+                updated = try await APIClient.shared.put("/stock/\(itemId)", body: patch)
+            }
 
             struct QuantityBody: Encodable { let quantity: Int; let actingUserId: String }
             struct DeleteBody: Encodable { let actingUserId: String }
@@ -682,7 +721,8 @@ struct StockEditView: View {
             }
             for row in removed {
                 guard let depotId = row.depotId else { continue }
-                _ = try? await APIClient.shared.delete("/stock/\(itemId)/depots/\(depotId)", body: DeleteBody(actingUserId: actingUserId))
+                // Silme başarısızsa sessiz geçme — kullanıcı kaydedildi sanmasın.
+                _ = try await APIClient.shared.delete("/stock/\(itemId)/depots/\(depotId)", body: DeleteBody(actingUserId: actingUserId))
             }
             for row in depotRows {
                 guard let depotId = row.depotId else { continue }
@@ -697,7 +737,7 @@ struct StockEditView: View {
             }
             let newTotal = depotRows.reduce(0) { $0 + (Int($1.quantity) ?? 0) }
             updated.quantity = Double(newTotal)
-            _ = try? await StockCache.shared.reload()
+            await StockCache.shared.upsert(updated)
             onSaved(updated)
             dismiss()
         } catch {
@@ -784,7 +824,15 @@ struct StockCreateView: View {
         }
         .sheet(isPresented: $showBarcodeScanner) {
             BarcodeScannerSheet(title: "Barkod Tara") { code in
-                barcode = code
+                // Başka üründe kayıtlı barkod yeni ürüne verilmesin (2026-12-12).
+                Task {
+                    if let other = try? await APIClient.shared.stockItem(byBarcode: code) {
+                        ScanSound.error()
+                        errorMessage = "Bu barkod zaten başka bir ürüne (\(other.name ?? other.code ?? "")) kayıtlı."
+                    } else {
+                        barcode = code
+                    }
+                }
             }
         }
         .task {
@@ -828,5 +876,34 @@ struct StockCreateView: View {
         } catch {
             errorMessage = error.turkishMessage
         }
+    }
+}
+
+
+/// PUT /stock/:id gövdesi — YALNIZ değişen alanlar yazılır; boşaltılan alan
+/// açıkça null gönderilir. (Synthesized Encodable nil'leri atladığı için
+/// "boşaltıldı" ile "değişmedi" ayrılamıyordu.)
+struct StockPatch: Encodable {
+    var strings: [String: String] = [:]
+    var numbers: [String: Double] = [:]
+    var nulls: Set<String> = []
+    let actingUserId: String
+
+    var isEmpty: Bool { strings.isEmpty && numbers.isEmpty && nulls.isEmpty }
+
+    private struct Key: CodingKey {
+        var stringValue: String
+        var intValue: Int? { nil }
+        init(_ s: String) { stringValue = s }
+        init?(stringValue: String) { self.stringValue = stringValue }
+        init?(intValue: Int) { nil }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: Key.self)
+        for (k, v) in strings { try c.encode(v, forKey: Key(k)) }
+        for (k, v) in numbers { try c.encode(v, forKey: Key(k)) }
+        for k in nulls { try c.encodeNil(forKey: Key(k)) }
+        try c.encode(actingUserId, forKey: Key("actingUserId"))
     }
 }

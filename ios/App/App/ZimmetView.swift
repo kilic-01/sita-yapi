@@ -429,6 +429,7 @@ struct ZimmetCreateView: View {
                 query = ""
                 searchResults = []
             } else {
+                ScanSound.error()
                 errorMessage = "Bu barkoda ait ürün bulunamadı: \(code)"
             }
         } catch {
