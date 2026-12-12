@@ -36,6 +36,8 @@ import com.vitra.sitaservisplanlayici.data.StockCache
 import com.vitra.sitaservisplanlayici.data.StockDepotAllocation
 import com.vitra.sitaservisplanlayici.data.toLocaleDoubleOrNull
 import kotlinx.coroutines.launch
+import com.vitra.sitaservisplanlayici.data.playScanError
+import com.vitra.sitaservisplanlayici.data.playScanOk
 
 @Composable
 fun StockCreateScreen(appState: AppState, navController: NavController) {
@@ -51,9 +53,26 @@ fun StockCreateScreen(appState: AppState, navController: NavController) {
     // (ör. hem dükkan hem şantiye) — tekil bir "Miktar" alanı yerine.
     var depotRows by remember { mutableStateOf<List<DepotRow>>(emptyList()) }
     val scope = rememberCoroutineScope()
+    val soundView = androidx.compose.ui.platform.LocalView.current
+    // Var olan ürün yeniden açılmasın / barkod iki ürüne verilmesin (2026-12-12).
+    var duplicateWarning by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
         depots = try { Repository.listDepots() } catch (_: Exception) { emptyList() }
+    }
+    LaunchedEffect(code, barcode) {
+        kotlinx.coroutines.delay(350)
+        val c = code.trim().lowercase()
+        val b = barcode.trim()
+        if (c.isEmpty() && b.isEmpty()) { duplicateWarning = null; return@LaunchedEffect }
+        val all = try { StockCache.all() } catch (_: Exception) { return@LaunchedEffect }
+        val sameCode = if (c.isEmpty()) null else all.firstOrNull { (it.code ?: "").trim().lowercase() == c }
+        val sameBarcode = if (b.isEmpty()) null else all.firstOrNull { (it.barcode ?: "") == b }
+        duplicateWarning = when {
+            sameCode != null -> "Bu ürün zaten kayıtlı: ${sameCode.code} — ${sameCode.name ?: ""}. Yeni ürün açmak yerine Stok listesinden bu ürünü açıp adedini güncelleyin."
+            sameBarcode != null -> "Bu barkod başka bir üründe kayıtlı: ${sameBarcode.code} — ${sameBarcode.name ?: ""}."
+            else -> null
+        }
     }
 
     val validAllocations = depotRows.mapNotNull { row ->
@@ -85,6 +104,11 @@ fun StockCreateScreen(appState: AppState, navController: NavController) {
             },
             modifier = Modifier.fillMaxWidth()
         )
+        Spacer(Modifier.height(8.dp))
+        duplicateWarning?.let {
+            Spacer(Modifier.height(8.dp))
+            Text("⚠ $it", color = androidx.compose.ui.graphics.Color(0xFFB25000))
+        }
         Spacer(Modifier.height(8.dp))
         OutlinedTextField(value = price, onValueChange = { price = it }, label = { Text("Fiyat") }, modifier = Modifier.fillMaxWidth())
         Spacer(Modifier.height(16.dp))
@@ -123,12 +147,13 @@ fun StockCreateScreen(appState: AppState, navController: NavController) {
                             navController.popBackStack()
                         } catch (e: Exception) {
                             error = e.message ?: "Ürün kaydedilemedi."
+                            if (error?.contains("kayıtlı") == true) soundView.playScanError()
                         } finally {
                             isSaving = false
                         }
                     }
                 },
-                enabled = name.isNotBlank() && validAllocations.isNotEmpty() && !isSaving,
+                enabled = name.isNotBlank() && validAllocations.isNotEmpty() && !isSaving && duplicateWarning == null,
                 modifier = Modifier.weight(1f)
             ) { Text("Kaydet") }
         }
@@ -139,8 +164,18 @@ fun StockCreateScreen(appState: AppState, navController: NavController) {
             title = "Barkod Tara",
             onDismiss = { showBarcodeScanner = false },
             onScan = { scanned ->
-                barcode = scanned
                 showBarcodeScanner = false
+                // Başka üründe kayıtlı barkod yeni ürüne verilmesin (2026-12-12).
+                scope.launch {
+                    val other = try { Repository.stockByBarcode(scanned.trim()) } catch (_: Exception) { null }
+                    if (other != null) {
+                        soundView.playScanError()
+                        error = "Bu barkod zaten başka bir ürüne (${other.name ?: other.code ?: ""}) kayıtlı."
+                    } else {
+                        soundView.playScanOk()
+                        barcode = scanned
+                    }
+                }
             }
         )
     }

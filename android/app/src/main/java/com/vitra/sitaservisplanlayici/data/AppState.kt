@@ -160,6 +160,21 @@ fun android.view.View.playScanError() {
     }
 }
 
+/** Onay sesi (kullanıcı seçimi: çift yüksek bip, res/raw/scan_ok.wav) — barkoddan ürün bulununca. */
+fun android.view.View.playScanOk() {
+    hapticConfirm()
+    try {
+        val attrs = android.media.AudioAttributes.Builder()
+            .setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION_EVENT)
+            .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
+        val player = android.media.MediaPlayer.create(context, com.vitra.sitaservisplanlayici.R.raw.scan_ok, attrs, android.media.AudioManager.AUDIO_SESSION_ID_GENERATE)
+        player?.setOnCompletionListener { it.release() }
+        player?.start()
+    } catch (_: Exception) {
+    }
+}
+
 fun android.view.View.hapticReject() {
     performHapticFeedback(if (android.os.Build.VERSION.SDK_INT >= 30) android.view.HapticFeedbackConstants.REJECT else android.view.HapticFeedbackConstants.LONG_PRESS)
 }

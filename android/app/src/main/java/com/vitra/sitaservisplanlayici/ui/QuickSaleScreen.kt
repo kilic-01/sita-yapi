@@ -1,6 +1,7 @@
 package com.vitra.sitaservisplanlayici.ui
 
 import com.vitra.sitaservisplanlayici.data.playScanError
+import com.vitra.sitaservisplanlayici.data.playScanOk
 import android.media.AudioManager
 import android.media.ToneGenerator
 import androidx.compose.foundation.layout.Arrangement
@@ -472,6 +473,7 @@ fun QuickSaleScreen(appState: AppState, navController: NavController) {
                         barcodeError = "Bu barkoda ait ürün bulunamadı: $code"
                         showBarcodeDialog = false
                     } else {
+                        soundView.playScanOk()
                         val existingIndex = items.indexOfFirst { it.stockItemId == stockItem.id }
                         items = if (existingIndex >= 0) {
                             items.toMutableList().also {

@@ -1,6 +1,7 @@
 package com.vitra.sitaservisplanlayici.ui
 
 import com.vitra.sitaservisplanlayici.data.playScanError
+import com.vitra.sitaservisplanlayici.data.playScanOk
 import com.vitra.sitaservisplanlayici.data.trDateTime
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -468,6 +469,7 @@ private fun StockEditForm(
                             onSaved(updated, finalRows)
                         } catch (e: Exception) {
                             error = e.message ?: "Kaydedilemedi."
+                            if (error?.contains("kayıtlı") == true || error?.contains("kullanılıyor") == true) soundView.playScanError()
                         } finally {
                             isSaving = false
                         }
@@ -491,6 +493,7 @@ private fun StockEditForm(
                         soundView.playScanError()
                         error = "Bu barkod zaten başka bir ürüne (${other.name ?: other.code ?: ""}) kayıtlı."
                     } else {
+                        soundView.playScanOk()
                         barcode = code
                     }
                 }

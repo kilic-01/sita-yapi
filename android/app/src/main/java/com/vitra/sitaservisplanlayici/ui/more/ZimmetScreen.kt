@@ -1,6 +1,7 @@
 package com.vitra.sitaservisplanlayici.ui.more
 
 import com.vitra.sitaservisplanlayici.data.playScanError
+import com.vitra.sitaservisplanlayici.data.playScanOk
 import com.vitra.sitaservisplanlayici.data.trDate
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -605,6 +606,7 @@ private fun ZimmetCreateDialog(
                     try {
                         val item = Repository.stockByBarcode(code)
                         if (item != null) {
+                            soundView.playScanOk()
                             selectedItem = item
                             quantity = 1
                             query = ""
