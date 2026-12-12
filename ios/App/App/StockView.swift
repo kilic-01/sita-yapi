@@ -246,10 +246,10 @@ struct StockView: View {
     }
 }
 
-extension StockItem: Hashable {
-    static func == (lhs: StockItem, rhs: StockItem) -> Bool { lhs.id == rhs.id }
-    func hash(into hasher: inout Hasher) { hasher.combine(id) }
-}
+// Eşitlik BÜTÜN alanlara bakar (Models.swift'te otomatik). Eskiden yalnız id
+// karşılaştırılıyordu: SwiftUI "aynı ürün" deyip ekranı yenilemiyordu — barkod
+// eklenince / stok kaydedilince kart değişmiyor, ancak kapatıp açınca
+// güncelleniyordu (2026-12-12, simülatörde doğrulandı).
 
 struct StockItemDetailView: View {
     @Environment(AppState.self) private var appState

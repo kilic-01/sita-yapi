@@ -172,6 +172,8 @@ struct StockItem: Codable, Identifiable {
     var updatedAt: String?
 }
 
+extension StockItem: Hashable {} // bütün alanlar (bkz. StockView.swift notu)
+
 extension StockItem {
     /// Ürün kodu ile adını TEK satırda, AYNI puntoda göstermek için — kod
     /// dispatcher'lar için en az ad kadar önemli, artık küçük bir altyazı
