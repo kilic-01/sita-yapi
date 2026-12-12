@@ -316,6 +316,7 @@ struct QuickSaleView: View {
                 scanErrorMessage = "Bu barkoda ait ürün bulunamadı: \(code)"
                 return
             }
+            ScanSound.ok()
             if let idx = items.firstIndex(where: { $0.stockItemId == stockItem.id }) {
                 items[idx].qty = (items[idx].qty ?? 0) + 1
                 return

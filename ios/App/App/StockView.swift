@@ -233,7 +233,7 @@ struct StockView: View {
     private func lookupBarcode(_ code: String) async {
         do {
             if let item = try await APIClient.shared.stockItem(byBarcode: code) {
-                Haptics.success()
+                ScanSound.ok()
                 scannedItem = item
             } else {
                 ScanSound.error()
@@ -507,7 +507,7 @@ struct StockItemDetailView: View {
             )
             current = updated
             await StockCache.shared.upsert(updated)
-            Haptics.success()
+            ScanSound.ok()
         } catch {
             barcodeErrorMessage = error.turkishMessage
         }
@@ -648,6 +648,7 @@ struct StockEditView: View {
                         ScanSound.error()
                         errorMessage = "Bu barkod zaten başka bir ürüne (\(other.name ?? other.code ?? "")) kayıtlı."
                     } else {
+                        ScanSound.ok()
                         barcode = code
                     }
                 }
@@ -742,6 +743,7 @@ struct StockEditView: View {
             dismiss()
         } catch {
             errorMessage = error.turkishMessage
+            if errorMessage?.contains("kayıtlı") == true || errorMessage?.contains("kullanılıyor") == true { ScanSound.error() }
         }
     }
 }
@@ -772,6 +774,21 @@ struct StockCreateView: View {
     @State private var isSaving = false
     @State private var errorMessage: String?
     @State private var showBarcodeScanner = false
+    @State private var duplicateWarning: String?
+
+    /// Kod ya da barkod yazılırken telefondaki listeden anında kontrol (sunucu da ayrıca reddeder).
+    private func checkDuplicate() async {
+        let c = code.trimmingCharacters(in: .whitespaces).lowercased()
+        let b = barcode.trimmingCharacters(in: .whitespaces)
+        guard !c.isEmpty || !b.isEmpty, let all = try? await StockCache.shared.all() else { duplicateWarning = nil; return }
+        if !c.isEmpty, let hit = all.first(where: { ($0.code ?? "").trimmingCharacters(in: .whitespaces).lowercased() == c }) {
+            duplicateWarning = "Bu ürün zaten kayıtlı: \(hit.codeAndName). Yeni ürün açmak yerine Stok listesinden bu ürünü açıp adedini güncelleyin."
+        } else if !b.isEmpty, let hit = all.first(where: { ($0.barcode ?? "") == b }) {
+            duplicateWarning = "Bu barkod başka bir üründe kayıtlı: \(hit.codeAndName)."
+        } else {
+            duplicateWarning = nil
+        }
+    }
 
     var body: some View {
         Form {
@@ -779,6 +796,13 @@ struct StockCreateView: View {
                 TextField("Kod", text: $code)
                 TextField("Ad", text: $name)
                 TextField("Birim", text: $unit)
+            }
+            // Var olan ürün yeniden açılmasın (2026-12-12 sayımda yaşandı).
+            if let dup = duplicateWarning {
+                Section {
+                    Label(dup, systemImage: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange)
+                }
             }
             Section("Sınıflandırma") {
                 TextField("Kategori", text: $category)
@@ -819,8 +843,12 @@ struct StockCreateView: View {
                 } label: {
                     if isSaving { ProgressView() } else { Text("Ekle").bold() }
                 }
-                .disabled(isSaving || code.trimmingCharacters(in: .whitespaces).isEmpty || validDepotRows.isEmpty)
+                .disabled(isSaving || duplicateWarning != nil || code.trimmingCharacters(in: .whitespaces).isEmpty || validDepotRows.isEmpty)
             }
+        }
+        .task(id: code + "|" + barcode) {
+            try? await Task.sleep(for: .milliseconds(350))
+            await checkDuplicate()
         }
         .sheet(isPresented: $showBarcodeScanner) {
             BarcodeScannerSheet(title: "Barkod Tara") { code in
@@ -830,6 +858,7 @@ struct StockCreateView: View {
                         ScanSound.error()
                         errorMessage = "Bu barkod zaten başka bir ürüne (\(other.name ?? other.code ?? "")) kayıtlı."
                     } else {
+                        ScanSound.ok()
                         barcode = code
                     }
                 }
@@ -875,6 +904,7 @@ struct StockCreateView: View {
             dismiss()
         } catch {
             errorMessage = error.turkishMessage
+            if errorMessage?.contains("kayıtlı") == true { ScanSound.error() }
         }
     }
 }

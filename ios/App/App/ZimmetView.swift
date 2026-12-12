@@ -425,6 +425,7 @@ struct ZimmetCreateView: View {
     private func lookupBarcode(_ code: String) async {
         do {
             if let item = try await APIClient.shared.stockItem(byBarcode: code) {
+                ScanSound.ok()
                 addOrIncrementItem(item)
                 query = ""
                 searchResults = []

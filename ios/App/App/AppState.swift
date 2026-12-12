@@ -140,4 +140,20 @@ enum ScanSound {
         AudioServicesPlaySystemSound(errorID)
         Haptics.warning()
     }
+
+    /// Onay sesi (kullanıcı seçimi: iOS "NFC kart tamam") — barkoddan ürün
+    /// bulununca / barkod kabul edilince çalar.
+    private static let okID: SystemSoundID = {
+        var id: SystemSoundID = 0
+        let url = URL(fileURLWithPath: "/System/Library/Audio/UISounds/NFCCardComplete.caf")
+        if AudioServicesCreateSystemSoundID(url as CFURL, &id) != noErr || id == 0 {
+            id = 1054 // dosya yoksa klasik "olumlu" sistem sesi
+        }
+        return id
+    }()
+
+    static func ok() {
+        AudioServicesPlaySystemSound(okID)
+        Haptics.success()
+    }
 }
