@@ -107,7 +107,7 @@ export default function QuoteForm({ quote, onSaved, onCancel, stockItems = [], c
     setError("");
     setSaving(true);
     try {
-      const payload = {
+      const full = {
         ...form,
         items: form.items
           .filter((it) => it.description.trim() || it.code.trim())
@@ -121,8 +121,13 @@ export default function QuoteForm({ quote, onSaved, onCancel, stockItems = [], c
             vatRate: Number(it.vatRate) || 0,
           })),
         discountRate: Number(form.discountRate) || 0,
-        actingUserId: currentUser?.id,
       };
+      // Düzenlemede yalnız DEĞİŞEN alanlar gönderilir (2026-12-12) — aynı teklif
+      // başka yerde (telefon) değiştirildiyse o değişiklik ezilmesin.
+      const changed = quote
+        ? Object.fromEntries(Object.entries(full).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(quote[k])))
+        : full;
+      const payload = { ...changed, actingUserId: currentUser?.id };
       const saved = quote
         ? await window.api.updateQuote(quote.id, payload)
         : await window.api.addQuote(payload);

@@ -91,7 +91,8 @@ function CameraTile({ dvrId, channel, aspectRatio, large, onExpand, zoom = 1, br
       .catch((err) => {
         if (cancelled) return;
         setStatus("error");
-        setErrorMsg(err.message || "Kameraya bağlanılamadı.");
+        // Electron IPC hatayı "Error invoking remote method 'x': Error: …" diye sarar; yalnız asıl mesajı göster.
+        setErrorMsg(String(err.message || "").replace(/^Error invoking remote method '[^']+':\s*(Error:\s*)?/, "") || "Kameraya bağlanılamadı.");
       });
 
     return () => {

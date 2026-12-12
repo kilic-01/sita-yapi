@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { PencilIcon, TrashIcon } from "./icons.jsx";
 import { Search, Plus, QrCode, ArrowLeftRight, Info, Airplay } from "lucide-react";
 import { EmptyStateIllustration } from "./illustrations.jsx";
@@ -155,6 +155,7 @@ export default function StockPage({ stockItems, onSaved, depots = [], initialSea
   const [categoryFilter, setCategoryFilter] = useState("");
   const [editingId, setEditingId] = useState(null);
   const [editDraft, setEditDraft] = useState(null);
+  const editOriginalRef = useRef(null); // düzenleme açıldığındaki hâl (yalnız değişenleri göndermek için)
   const [newItem, setNewItem] = useState({
     code: "",
     name: "",
@@ -261,6 +262,7 @@ export default function StockPage({ stockItems, onSaved, depots = [], initialSea
   function startEdit(item) {
     setEditingId(item.id);
     setEditDraft({ ...item });
+    editOriginalRef.current = { ...item };
     setLoadingDepotRows(true);
     window.api.listStockItemDepots(item.id).then((rows) => {
       setEditDepotRows(rows.map((r) => ({ depotId: r.depotId, quantity: r.quantity })));
@@ -273,11 +275,17 @@ export default function StockPage({ stockItems, onSaved, depots = [], initialSea
     // "quantity"/"depotId" artık bu düz patch'in parçası değil — depo
     // dağılımı ayrı uçlarla (aşağıda) kaydediliyor.
     const { quantity, depotId, ...rest } = editDraft;
-    const patch = {
+    const full = {
       ...rest,
       lowStockThreshold: editDraft.lowStockThreshold === "" ? null : Number(editDraft.lowStockThreshold),
     };
-    await updateItem(editingId, patch);
+    // Yalnız DEĞİŞEN alanlar gönderilir (2026-12-12). Önceden form açıldığı
+    // andaki bütün alanlar geri yazılıyordu: form açıkken telefondan eklenen
+    // barkod, adet kaydedilince boş barkodla eziliyordu.
+    const orig = editOriginalRef.current || {};
+    const norm = (v) => (v === "" || v === undefined ? null : v);
+    const patch = Object.fromEntries(Object.entries(full).filter(([k, v]) => norm(v) !== norm(orig[k])));
+    if (Object.keys(patch).length) await updateItem(editingId, patch);
 
     const removed = originalDepotRows.filter((o) => !editDepotRows.some((r) => r.depotId === o.depotId));
     for (const row of removed) {

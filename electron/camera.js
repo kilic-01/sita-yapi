@@ -21,7 +21,9 @@ import ffmpegPathRaw from "ffmpeg-static";
 // değişiklik etkisiz kalır.
 const ffmpegPath = ffmpegPathRaw.replace("app.asar", "app.asar.unpacked");
 
-const HTTP_PORT = 17342;
+// Geliştirme sürümü (NODE_ENV=development) ayrı port kullanır: aynı Mac'te
+// kurulu canlı uygulama açıkken ikisi çakışmasın (2026-12-12).
+const HTTP_PORT = process.env.NODE_ENV === "development" ? 17343 : 17342;
 const IDLE_TIMEOUT_MS = 90_000;
 const SWEEP_INTERVAL_MS = 30_000;
 const READY_TIMEOUT_MS = 10_000;

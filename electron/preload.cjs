@@ -100,6 +100,13 @@ contextBridge.exposeInMainWorld("api", {
   transferStockItemDepot: (stockItemId, fromDepotId, toDepotId, qty, actingUserId) =>
     ipcRenderer.invoke("stock:depots:transfer", { stockItemId, fromDepotId, toDepotId, qty, actingUserId }),
 
+  b2bListDealers: () => ipcRenderer.invoke("b2b:listDealers"),
+  b2bAddDealer: (input, actingUserId) => ipcRenderer.invoke("b2b:addDealer", { input, actingUserId }),
+  b2bUpdateDealer: (id, patch, actingUserId) => ipcRenderer.invoke("b2b:updateDealer", { id, patch, actingUserId }),
+  b2bResetDealerPassword: (id, actingUserId) => ipcRenderer.invoke("b2b:resetDealerPassword", { id, actingUserId }),
+  b2bCatalog: (params) => ipcRenderer.invoke("b2b:catalog", params),
+  b2bFacets: () => ipcRenderer.invoke("b2b:facets"),
+
   listSuppliers: () => ipcRenderer.invoke("suppliers:list"),
   setSuppliers: (list, actingUserId) => ipcRenderer.invoke("suppliers:set", { list, actingUserId }),
   showSupplier: (url, bounds, supplierId, searchCode) =>

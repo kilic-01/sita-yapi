@@ -117,10 +117,13 @@ export default function AppointmentForm({
   const [formTab, setFormTab] = useState("randevu"); // "randevu" | "parca"
   const customerNameInputRef = useRef(null);
   const feeInputRefs = useRef({});
+  // Düzenleme açıldığındaki form — kaydederken yalnız DEĞİŞEN alanlar gönderilir
+  // (2026-12-12): iki kişi aynı randevuyu düzenlerse biri diğerini ezmesin.
+  const initialFormRef = useRef(null);
 
   useEffect(() => {
     if (editingAppointment) {
-      setForm({
+      const initial = {
         customerName: editingAppointment.customerName,
         contactName: editingAppointment.contactName || "",
         customerPhone: editingAppointment.customerPhone || "",
@@ -132,7 +135,9 @@ export default function AppointmentForm({
         feeItems: feeItemsFromLegacy(editingAppointment),
         feePaid: Boolean(editingAppointment.feePaid),
         technicianId: editingAppointment.assignedTechnicianId || "",
-      });
+      };
+      initialFormRef.current = initial;
+      setForm(initial);
       setStatus(editingAppointment.status || "pending");
       setWarning("");
       setFormTab("randevu");
@@ -286,7 +291,7 @@ export default function AppointmentForm({
     setSaving(true);
     setWarning("");
     try {
-      const payload = {
+      const buildFields = (form) => ({
         customerName: toTitleCase(form.customerName),
         contactName: toTitleCase(form.contactName),
         customerPhone: normalizePhone(form.customerPhone),
@@ -313,6 +318,14 @@ export default function AppointmentForm({
           ? form.feeItems.reduce((sum, it) => sum + (Number(it.amount) || 0), 0)
           : null,
         feePaid: form.feePaid,
+      });
+      let fields = buildFields(form);
+      if (editingAppointment && initialFormRef.current) {
+        const before = buildFields(initialFormRef.current);
+        fields = Object.fromEntries(Object.entries(fields).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(before[k])));
+      }
+      const payload = {
+        ...fields,
         actingUserId,
         // Teknisyen seçimi SADECE dispatcher formda gerçekten değiştirdiyse
         // gönderilir — yoksa (ör. düzenlemede sadece ücret güncellenirken)

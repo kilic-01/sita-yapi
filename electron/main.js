@@ -661,6 +661,13 @@ ipcMain.handle("stock:syncVitraImages", (_e, actingUserId) => handlers.syncVitra
 ipcMain.handle("tv:current", () => handlers.getCurrentTvPayload());
 ipcMain.handle("tv:remote", () => db.getRemoteTvPayload());
 
+ipcMain.handle("b2b:listDealers", () => handlers.b2bListDealers());
+ipcMain.handle("b2b:addDealer", (_e, { input, actingUserId }) => handlers.b2bAddDealer(input, actingUserId));
+ipcMain.handle("b2b:updateDealer", (_e, { id, patch, actingUserId }) => handlers.b2bUpdateDealer(id, patch, actingUserId));
+ipcMain.handle("b2b:resetDealerPassword", (_e, { id, actingUserId }) => handlers.b2bResetDealerPassword(id, actingUserId));
+ipcMain.handle("b2b:catalog", (_e, params) => handlers.b2bCatalog(params));
+ipcMain.handle("b2b:facets", () => handlers.b2bFacets());
+
 ipcMain.handle("suppliers:list", () => handlers.listSuppliers());
 
 // Renderer, kaydedilecek satırlarda düz metin "password" alanı gönderirse
@@ -1240,6 +1247,11 @@ function buildCameraRtspUrl(config, channelId) {
   const pattern = config.urlPattern || "xmeye";
   if (pattern === "hikvision") {
     return `rtsp://${auth}${config.host}:${port}/Streaming/Channels/${channelId}01`;
+  }
+  // Dahua (DMSS uygulamasıyla izlenen cihazlar — depodaki DVR, 2026-12-12).
+  // subtype=0 ana akış (yüksek çözünürlük), 1 alt akış.
+  if (pattern === "dahua") {
+    return `rtsp://${auth}${config.host}:${port}/cam/realmonitor?channel=${channelId}&subtype=0`;
   }
   return `rtsp://${auth}${config.host}:${port}/h264/ch${channelId}/main/av_stream`;
 }

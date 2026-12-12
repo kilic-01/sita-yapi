@@ -160,7 +160,8 @@ export default function CameraSettingsSection({ cameras, onSaved, currentUser })
                 onChange={(e) => patchRow(i, { urlPattern: e.target.value })}
               >
                 <option value="hikvision">Hikvision (orijinal cihaz)</option>
-                <option value="xmeye">XMEye / OEM DVR (depodaki gibi)</option>
+                <option value="xmeye">XMEye / OEM DVR</option>
+                <option value="dahua">Dahua (DMSS uygulamasıyla izlenen)</option>
               </select>
             </label>
           </div>

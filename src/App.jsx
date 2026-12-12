@@ -24,7 +24,8 @@ import SettingsPage from "./components/SettingsPage.jsx";
 import OtherPage from "./components/OtherPage.jsx";
 import QuotesPage from "./components/QuotesPage.jsx";
 import FeeTrackingPage from "./components/FeeTrackingPage.jsx";
-import IncomingOrdersPage from "./components/IncomingOrdersPage.jsx";
+import B2BPage from "./components/B2BPage.jsx";
+import { B2B_VISIBLE } from "./components/navTabs.jsx";
 import MessagesDock from "./components/MessagesDock.jsx";
 import WhatsAppDock from "./components/WhatsAppDock.jsx";
 import CamerasPage from "./components/CamerasPage.jsx";
@@ -49,7 +50,6 @@ export default function App() {
   const [stockItems, setStockItems] = useState([]);
   const [depots, setDepots] = useState([]);
   const [quotes, setQuotes] = useState([]);
-  const [incomingOrders, setIncomingOrders] = useState([]);
   const [pendingParts, setPendingParts] = useState([]);
   const [partCheckouts, setPartCheckouts] = useState([]);
   const [feeEntries, setFeeEntries] = useState([]);
@@ -191,7 +191,6 @@ export default function App() {
     if (currentUser) {
       window.api.listAppointments().then(setAppointments);
       window.api.listQuotes().then(setQuotes);
-      window.api.listIncomingOrders().then(setIncomingOrders);
       window.api.listPendingParts().then(setPendingParts);
       window.api.listPartCheckouts().then(setPartCheckouts);
       window.api.listFeeEntries().then(setFeeEntries);
@@ -302,7 +301,6 @@ export default function App() {
       },
       users: () => window.api.listUsers().then(setUsers),
       quotes: () => currentUser && window.api.listQuotes().then(setQuotes),
-      incomingOrders: () => currentUser && window.api.listIncomingOrders().then(setIncomingOrders),
       pendingParts: () => currentUser && window.api.listPendingParts().then(setPendingParts),
       partCheckouts: () => currentUser && window.api.listPartCheckouts().then(setPartCheckouts),
       feeEntries: () => currentUser && window.api.listFeeEntries().then(setFeeEntries),
@@ -356,55 +354,6 @@ export default function App() {
       }
     }
   }, [messages, currentUser, users]);
-
-  // Gelen sipariş hatırlatmaları — mesaj bildiriminden farklı olarak burada
-  // hatırlatma sadece ZAMANIN GEÇMESİYLE (yeni bir veri gelmeden) "gecikmiş"
-  // hale gelebilir, bu yüzden veri değişince tetiklenmenin yanında 60
-  // saniyede bir de kontrol ediyoruz. "Kime zaten bildirildi" bilgisi
-  // sunucuda (reminderNotifiedUserIds) tutuluyor — çoklu bilgisayar
-  // senkronu olduğu için istemci tarafı bir "görüldü" kümesi kullanırsak
-  // aynı kullanıcı başka bir bilgisayarda/yeniden başlatmada tekrar bildirim
-  // alırdı.
-  useEffect(() => {
-    if (!currentUser) return;
-    function checkDueReminders() {
-      const now = Date.now();
-      for (const order of incomingOrders) {
-        if (!order.reminderAt || new Date(order.reminderAt).getTime() > now) continue;
-        if (!order.reminderUserIds?.includes(currentUser.id)) continue;
-        if (order.reminderNotifiedUserIds?.includes(currentUser.id)) continue;
-        if (typeof Notification !== "undefined") {
-          try {
-            const notification = new Notification(`Sipariş hatırlatması — ${order.orderNo}`, {
-              body: order.reminderNote || order.customerName,
-            });
-            notification.onclick = () => window.focus();
-          } catch (err) {
-            console.error("Hatırlatma bildirimi gösterilemedi:", err);
-          }
-        }
-        // Sunucuya yazmanın yanında YEREL state'i de hemen güncelliyoruz —
-        // sadece Supabase Realtime'ın geri bildirmesini beklersek (ağ gecikmesi/
-        // aksaklık durumunda saniyeler sürebilir), bu arada geçen 60 saniyelik
-        // bir sonraki kontrol turu hâlâ eski (bildirilmemiş) veriyi görüp AYNI
-        // hatırlatmayı tekrar bildirirdi — kullanıcının "her 1 dakikada bir
-        // hatırlatma geliyor" şikayetinin sebebi tam olarak buydu.
-        setIncomingOrders((os) =>
-          os.map((o) =>
-            o.id === order.id
-              ? { ...o, reminderNotifiedUserIds: [...(o.reminderNotifiedUserIds || []), currentUser.id] }
-              : o
-          )
-        );
-        window.api
-          .markIncomingOrderReminderNotified(order.id, currentUser.id)
-          .catch((err) => console.error("Hatırlatma işaretlenemedi:", err));
-      }
-    }
-    checkDueReminders();
-    const interval = setInterval(checkDueReminders, 60000);
-    return () => clearInterval(interval);
-  }, [incomingOrders, currentUser]);
 
   // Bekleyen parça hatırlatmaları — gelen sipariş hatırlatmasından farkı,
   // bunun TEK SEFERLİK değil, parça "Geldi" olarak işaretlenene kadar
@@ -704,16 +653,6 @@ export default function App() {
     setQuotes((qs) => (qs.some((q) => q.id === quote.id) ? qs.map((q) => (q.id === quote.id ? quote : q)) : [...qs, quote]));
   }
 
-  function handleIncomingOrderSaved(order, deletedId) {
-    if (deletedId) {
-      setIncomingOrders((os) => os.filter((o) => o.id !== deletedId));
-      return;
-    }
-    setIncomingOrders((os) =>
-      os.some((o) => o.id === order.id) ? os.map((o) => (o.id === order.id ? order : o)) : [...os, order]
-    );
-  }
-
   function handleSavedPendingPart(part, deletedId) {
     if (deletedId) {
       setPendingParts((ps) => ps.filter((p) => p.id !== deletedId));
@@ -722,17 +661,6 @@ export default function App() {
     setPendingParts((ps) =>
       ps.some((p) => p.id === part.id) ? ps.map((p) => (p.id === part.id ? part : p)) : [...ps, part]
     );
-  }
-
-  async function handleDismissReminder(orderId) {
-    setIncomingOrders((os) =>
-      os.map((o) =>
-        o.id === orderId
-          ? { ...o, reminderDismissedUserIds: [...(o.reminderDismissedUserIds || []), currentUser.id] }
-          : o
-      )
-    );
-    await window.api.dismissIncomingOrderReminder(orderId, currentUser.id);
   }
 
   // Header'daki zilden "ertele" — kalıcı kapatma DEĞİL, sadece bir sonraki
@@ -773,10 +701,9 @@ export default function App() {
 
   // Hatırlatmalar menüsündeki "Tümünü sil": listedeki her hatırlatma tek tek
   // silinmiş gibi kapatılır (parça hatırlatmaları yine ertelenir).
-  async function handleDismissAllReminders({ orders = [], parts = [], checkouts = [] }) {
+  async function handleDismissAllReminders({ parts = [], checkouts = [] }) {
     try {
       await Promise.all([
-        ...orders.map((o) => handleDismissReminder(o.id)),
         ...parts.map((p) => handleDismissPartReminder(p.id)),
         ...checkouts.map((c) => handleDismissCheckoutReminder(c.id)),
       ]);
@@ -829,8 +756,6 @@ export default function App() {
           onDismissIssue={handleDismissIssue}
           isDark={isDark}
           onToggleTheme={toggleTheme}
-          incomingOrders={incomingOrders}
-          onDismissReminder={handleDismissReminder}
           pendingParts={pendingParts}
           onDismissPartReminder={handleDismissPartReminder}
           partCheckouts={partCheckouts}
@@ -853,8 +778,6 @@ export default function App() {
           onDismissIssue={handleDismissIssue}
           isDark={isDark}
           onToggleTheme={toggleTheme}
-          incomingOrders={incomingOrders}
-          onDismissReminder={handleDismissReminder}
           pendingParts={pendingParts}
           onDismissPartReminder={handleDismissPartReminder}
           partCheckouts={partCheckouts}
@@ -1028,15 +951,7 @@ export default function App() {
             onAutoSearchHandled={() => setOrderPendingAutoSearch(false)}
           />
         )}
-        {activeTab === "incomingOrders" && (
-          <IncomingOrdersPage
-            incomingOrders={incomingOrders}
-            onSaved={handleIncomingOrderSaved}
-            currentUser={currentUser}
-            users={users}
-            stockItems={stockItems}
-          />
-        )}
+        {B2B_VISIBLE && activeTab === "b2b" && <B2BPage currentUser={currentUser} showToast={showToast} />}
         {activeTab === "stock" && (
           <>
           <VitraTvCard currentUser={currentUser} showToast={showToast} />

@@ -81,56 +81,81 @@ export default function StockCsvSection({ stockItems, onStockSaved, depots, onDe
       return depot.id;
     }
 
-    const byKey = new Map(
-      stockItems.map((s) => [`${(s.code || "").trim().toLowerCase()}|${s.depotId || ""}`, s])
-    );
-    const updated = [...stockItems];
-    let added = 0;
-    let updatedCount = 0;
-    for (const row of dataRows) {
-      const code = (row[colIndex.code] || "").trim();
-      if (!code) continue;
-      const name = (row[colIndex.name] || "").trim();
-      const quantityRaw = row[colIndex.quantity];
-      const quantity = quantityRaw !== undefined && quantityRaw !== "" ? Number(quantityRaw) || 0 : 0;
-      const unit = (row[colIndex.unit] || "").trim() || "adet";
-      const depotId = resolveDepotId(row[colIndex.depot]);
-      const category = (row[colIndex.category] || "").trim();
-      const priceRaw = row[colIndex.price];
-      const price = priceRaw !== undefined && priceRaw !== "" ? Number(priceRaw) || 0 : null;
-      const imageUrl = (row[colIndex.imageUrl] || "").trim();
-      const barcode = (row[colIndex.barcode] || "").trim();
-      const key = `${code.toLowerCase()}|${depotId || ""}`;
-      const existing = byKey.get(key);
-      if (existing) {
-        Object.assign(existing, {
-          code,
-          name: name || existing.name,
-          quantity,
-          unit,
-          depotId,
-          category: category || existing.category,
-          price: price != null ? price : existing.price,
-          imageUrl: imageUrl || existing.imageUrl,
-          barcode: barcode || existing.barcode,
-        });
-        updatedCount++;
-      } else {
-        const item = { id: crypto.randomUUID(), code, name, quantity, unit, depotId, category, price, imageUrl, barcode };
-        updated.push(item);
-        byKey.set(key, item);
-        added++;
-      }
-    }
+    // 2026-12-12: İçe aktarma artık bütün stok tablosunu masaüstündeki listeyle
+    // BAŞTAN YAZMIYOR (setStockItems). O yöntem (a) toplam adedi doğrudan yazıp
+    // depo dağılımını (stockItemDepots) bozuyor, (b) bu arada telefondan yapılan
+    // barkod/adet değişikliklerini eski listeyle eziyordu. Şimdi satır satır:
+    //   • ürün KOD ile eşleşir (bir ürün tek kayıt, depolar ayrı tabloda),
+    //   • var olan üründe yalnız dosyada DOLU gelen alanlar güncellenir,
+    //   • "quantity" + "depot" birlikte geldiyse o DEPONUN stoğu olarak yazılır,
+    //   • yeni ürün eklenir (depo + adet varsa o depoya).
+    // Önce dosyadaki bütün depo adları çözülür; yeni depolar satırlardan ÖNCE kaydedilir.
+    for (const row of dataRows) if ((row[colIndex.code] || "").trim()) resolveDepotId(row[colIndex.depot]);
     if (newDepots.length > 0) {
       const savedDepots = await window.api.setDepots([...depots, ...newDepots], currentUser?.id);
       onDepotsSaved?.(savedDepots);
     }
-    const saved = await window.api.setStockItems(updated, currentUser?.id);
-    onStockSaved(saved);
+    const byCode = new Map(stockItems.map((s) => [(s.code || "").trim().toLowerCase(), s]));
+    let added = 0;
+    let updatedCount = 0;
+    let qtyWithoutDepot = 0;
+    let failed = 0;
+    let done = 0;
+    for (const row of dataRows) {
+      const code = (row[colIndex.code] || "").trim();
+      if (!code) continue;
+      const cell = (f) => (colIndex[f] === undefined ? "" : String(row[colIndex[f]] ?? "").trim());
+      const quantityRaw = cell("quantity");
+      const quantity = quantityRaw !== "" ? Number(quantityRaw.replace(",", ".")) || 0 : null;
+      const depotId = resolveDepotId(cell("depot"));
+      const priceRaw = cell("price");
+      const fields = {
+        name: cell("name") || undefined,
+        unit: cell("unit") || undefined,
+        category: cell("category") || undefined,
+        price: priceRaw !== "" ? Number(priceRaw.replace(",", ".")) || 0 : undefined,
+        imageUrl: cell("imageUrl") || undefined,
+        barcode: cell("barcode") || undefined,
+      };
+      try {
+        const existing = byCode.get(code.toLowerCase());
+        if (existing) {
+          const patch = Object.fromEntries(Object.entries(fields).filter(([k, v]) => v !== undefined && v !== existing[k]));
+          if (Object.keys(patch).length) await window.api.updateStockItem(existing.id, patch, currentUser?.id);
+          if (quantity != null) {
+            if (depotId) await window.api.setStockItemDepotQuantity(existing.id, depotId, quantity, currentUser?.id);
+            else qtyWithoutDepot++;
+          }
+          updatedCount++;
+        } else {
+          const item = await window.api.addStockItem(
+            {
+              code,
+              name: fields.name || code,
+              unit: fields.unit || "adet",
+              category: fields.category || "",
+              price: fields.price ?? null,
+              imageUrl: fields.imageUrl || "",
+              barcode: fields.barcode || null,
+              depots: depotId && quantity ? [{ depotId, quantity }] : [],
+            },
+            currentUser?.id
+          );
+          if (item) byCode.set(code.toLowerCase(), item);
+          added++;
+        }
+      } catch {
+        failed++;
+      }
+      done++;
+      if (done % 25 === 0) setImportSummary(`İçe aktarılıyor… ${done} satır`);
+    }
+    onStockSaved(await window.api.listStockItems());
     setImportSummary(
       `İçe aktarma tamamlandı: ${added} yeni, ${updatedCount} güncellendi.` +
-        (newDepots.length > 0 ? ` ${newDepots.length} yeni depo oluşturuldu.` : "")
+        (newDepots.length > 0 ? ` ${newDepots.length} yeni depo oluşturuldu.` : "") +
+        (qtyWithoutDepot > 0 ? ` ${qtyWithoutDepot} satırda depo yazılmadığı için adet değiştirilmedi.` : "") +
+        (failed > 0 ? ` ${failed} satır kaydedilemedi.` : "")
     );
   }
 
