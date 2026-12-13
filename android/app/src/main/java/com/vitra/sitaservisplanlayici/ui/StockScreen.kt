@@ -101,16 +101,21 @@ private fun StockListScreen(appState: AppState, navController: NavController) {
         }
     }
 
-    val filtered = remember(query, allItems) {
+    // Kullanıcı kararı (2026-12-13): varsayılan sıralama STOĞU EN ÇOK olandan en aza;
+    // "azdan çoğa" seçilebilir, seçim hatırlanmaz (ekran her açılışta çoktan aza).
+    var sortDescending by remember { mutableStateOf(true) }
+    var sortMenuOpen by remember { mutableStateOf(false) }
+    val filtered = remember(query, allItems, sortDescending) {
         val q = query.trim().lowercase()
+        val byQty = compareBy<StockItem> { it.quantity ?: 0 }.let { if (sortDescending) it.reversed() else it }.thenBy { it.code ?: "" }
         if (q.isEmpty()) {
-            allItems.filter { (it.quantity ?: 0) <= 5 }.take(50)
+            allItems.sortedWith(byQty).take(100)
         } else {
             allItems.filter {
                 (it.name?.lowercase()?.contains(q) == true) ||
                     (it.code?.lowercase()?.contains(q) == true) ||
                     (it.barcode?.lowercase()?.contains(q) == true)
-            }.take(100)
+            }.sortedWith(byQty).take(100)
         }
     }
 
@@ -140,10 +145,29 @@ private fun StockListScreen(appState: AppState, navController: NavController) {
                     Icon(Icons.Filled.QrCodeScanner, contentDescription = "Barkod ile ara")
                 }
             }
-            Spacer(Modifier.height(8.dp))
-            if (query.isBlank() && appState.recentStock.isEmpty()) {
-                Text("Az Stoklu Ürünler", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(4.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    if (query.isBlank()) "Ürünler (${allItems.size})" else "Sonuçlar",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f)
+                )
+                androidx.compose.foundation.layout.Box {
+                    androidx.compose.material3.TextButton(onClick = { sortMenuOpen = true }) {
+                        Text(if (sortDescending) "Stok: çoktan aza ▾" else "Stok: azdan çoğa ▾")
+                    }
+                    androidx.compose.material3.DropdownMenu(expanded = sortMenuOpen, onDismissRequest = { sortMenuOpen = false }) {
+                        androidx.compose.material3.DropdownMenuItem(
+                            text = { Text("Stok: çoktan aza") },
+                            onClick = { sortDescending = true; sortMenuOpen = false }
+                        )
+                        androidx.compose.material3.DropdownMenuItem(
+                            text = { Text("Stok: azdan çoğa") },
+                            onClick = { sortDescending = false; sortMenuOpen = false }
+                        )
+                    }
+                }
             }
 
             when {
@@ -157,7 +181,7 @@ private fun StockListScreen(appState: AppState, navController: NavController) {
                         items(appState.recentStock, key = { "recent-" + it.id }) { item -> StockListRow(item) { navController.navigate("detail/${item.id}") } }
                         item {
                             androidx.compose.foundation.layout.Spacer(Modifier.height(8.dp))
-                            Text("Az Stoklu Ürünler", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("Tüm ürünler", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                     items(filtered, key = { it.id }) { item -> StockListRow(item) { navController.navigate("detail/${item.id}") } }
