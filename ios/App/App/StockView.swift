@@ -14,6 +14,9 @@ struct StockView: View {
     @State private var showCreate = false
     @State private var lowStockItems: [StockItem] = []
     @State private var isLoadingDefault = true
+    // Kullanıcı kararı (2026-12-13): varsayılan sıralama STOĞU EN ÇOK olandan en aza;
+    // "azdan çoğa" seçilebilir, seçim hatırlanmaz (ekran her açılışta çoktan aza).
+    @State private var sortDescending = true
 
     private var isFiltering: Bool { query.count >= 2 }
 
@@ -48,9 +51,9 @@ struct StockView: View {
                     if isLoadingDefault {
                         ProgressView()
                     } else if lowStockItems.isEmpty {
-                        Text("Az stoklu ürün yok. Belirli bir ürünü bulmak için arayın.").foregroundStyle(.secondary)
+                        Text("Ürün yok.").foregroundStyle(.secondary)
                     } else {
-                        Section("Az Stoklu Ürünler (\(lowStockItems.count))") {
+                        Section("Ürünler (\(lowStockItems.count.formatted())) · \(sortDescending ? "stok çoktan aza" : "stok azdan çoğa")") {
                             ForEach(lowStockItems.prefix(100)) { item in
                                 stockRow(item)
                             }
@@ -63,6 +66,17 @@ struct StockView: View {
             .autocorrectionDisabled()
             .textInputAutocapitalization(.never)
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Menu {
+                        Picker("Sıralama", selection: $sortDescending) {
+                            Label("Stok: çoktan aza", systemImage: "arrow.down").tag(true)
+                            Label("Stok: azdan çoğa", systemImage: "arrow.up").tag(false)
+                        }
+                    } label: {
+                        Image(systemName: "arrow.up.arrow.down")
+                    }
+                    .accessibilityLabel("Sıralama")
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { showScanner = true } label: {
                         Image(systemName: "barcode.viewfinder")
@@ -120,6 +134,12 @@ struct StockView: View {
             .task {
                 await loadDefaultList()
             }
+            .onChange(of: sortDescending) {
+                Task {
+                    await loadDefaultList()
+                    if isFiltering { await search(query) }
+                }
+            }
             .refreshable {
                 // Önbellek tek seferlik dolduktan sonra hiç yenilenmiyordu —
                 // başka bir cihazdan yapılan stok değişiklikleri asla
@@ -172,6 +192,15 @@ struct StockView: View {
             .background(color.opacity(qty > Double(item.lowStockThreshold ?? 2) ? 0.12 : 0.14), in: Capsule())
     }
 
+    /// Stok miktarına göre (seçili yönde); eşitlerde ürün koduna göre.
+    private func sortedByQuantity(_ list: [StockItem]) -> [StockItem] {
+        list.sorted {
+            let a = $0.quantity ?? 0, b = $1.quantity ?? 0
+            if a != b { return sortDescending ? a > b : a < b }
+            return ($0.code ?? "").localizedStandardCompare($1.code ?? "") == .orderedAscending
+        }
+    }
+
     private func removeFromLists(_ id: String) {
         results.removeAll { $0.id == id }
         lowStockItems.removeAll { $0.id == id }
@@ -182,13 +211,7 @@ struct StockView: View {
         defer { isLoadingDefault = false }
         let all = (try? await StockCache.shared.all()) ?? []
         appState.refreshRecentStock(from: all)
-        lowStockItems = all
-            .filter { ($0.quantity ?? 0) <= ($0.lowStockThreshold ?? 2) }
-            .sorted {
-                let aOver = ($0.quantity ?? 0) - ($0.lowStockThreshold ?? 2)
-                let bOver = ($1.quantity ?? 0) - ($1.lowStockThreshold ?? 2)
-                return aOver < bOver
-            }
+        lowStockItems = sortedByQuantity(all)
     }
 
     @ViewBuilder
@@ -222,9 +245,9 @@ struct StockView: View {
             // önlüyoruz.
             guard term == query else { return }
             let lower = term.lowercased()
-            results = all.filter {
+            results = sortedByQuantity(all.filter {
                 ($0.code?.lowercased().contains(lower) ?? false) || ($0.name?.lowercased().contains(lower) ?? false)
-            }.prefix(20).map { $0 }
+            }).prefix(20).map { $0 }
         } catch {
             guard term == query else { return }
             errorMessage = error.turkishMessage
