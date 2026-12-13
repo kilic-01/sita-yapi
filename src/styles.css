@@ -2018,8 +2018,7 @@ td {
 .pcard-stock-head { display: flex; align-items: baseline; justify-content: space-between; }
 .pcard-stock-total { font-size: 1.5rem; font-weight: 600; font-variant-numeric: tabular-nums; }
 .pcard-stock-total small { font-size: 0.8rem; font-weight: 500; color: var(--text-muted); }
-/* bütün depo satırları ortak sütunlarda: çubuklar aynı yerde başlayıp biter */
-.pcard-depots { display: grid; grid-template-columns: minmax(90px, auto) 1fr auto; align-items: center; gap: 10px 14px; font-size: 0.88rem; }
+.pcard-depots { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 10px 14px; font-size: 0.88rem; }
 .pcard-depot { display: contents; }
 .pcard-depot > .pcard-num { text-align: right; }
 .pcard-bar { height: 4px; border-radius: 999px; background: color-mix(in srgb, var(--text) 8%, transparent); overflow: hidden; }
@@ -2060,3 +2059,50 @@ td {
   transition: opacity 0.15s ease, transform 0.15s ease;
 }
 .pcard-hist:hover::after, .pcard-hist:focus-visible::after { opacity: 1; transform: none; }
+
+/* ---------- Stok sayfası düzeni (2026-12-13) ---------- */
+.stockp-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1.25rem; }
+.stockp-title { margin: 0; font-size: 1.35rem; letter-spacing: -0.01em; }
+.stockp-sub { margin: 2px 0 0; font-size: 0.85rem; color: var(--text-muted); }
+.stockp-toolbar { display: flex; gap: 0.6rem; align-items: center; margin: 0 0 1rem; flex-wrap: wrap; }
+.stockp-toolbar select { height: 40px; margin: 0; width: auto; min-width: 170px; }
+.stockp-search { position: relative; flex: 1 1 320px; }
+.stockp-search svg { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--text-muted); pointer-events: none; }
+.stockp-search input { width: 100%; height: 40px; margin: 0; padding-left: 2.25rem; }
+.stockp-list { border-top: 1px solid var(--border); }
+.stockp-row {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) minmax(120px, 0.45fr) 120px 96px 150px;
+  align-items: center;
+  gap: 0 1rem;
+  padding: 0.6rem 0.5rem;
+  border-bottom: 1px solid var(--border);
+  transition: background 0.12s ease;
+}
+.stockp-row:not(.stockp-header):hover { background: color-mix(in srgb, var(--text) 4%, transparent); }
+.stockp-header { padding-top: 0.5rem; padding-bottom: 0.5rem; font-size: 0.7rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-muted); }
+.stockp-header .r, .stockp-price, .stockp-qty { text-align: right; }
+.stockp-thumb { width: 44px; height: 44px; }
+.stockp-thumb button { width: 44px; height: 44px; padding: 3px; border: none; border-radius: 10px; background: #fff; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.06); cursor: zoom-in; line-height: 0; }
+.stockp-thumb img { width: 100%; height: 100%; object-fit: contain; }
+.stockp-name { all: unset; cursor: pointer; display: flex; flex-direction: column; min-width: 0; gap: 2px; border-radius: 6px; }
+.stockp-name:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.stockp-code { font-weight: 600; font-size: 0.95rem; }
+.stockp-desc { font-size: 0.85rem; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stockp-name:hover .stockp-code { color: var(--accent); }
+.stockp-tags { display: flex; flex-wrap: wrap; gap: 4px; }
+.stockp-tag { font-size: 0.75rem; padding: 2px 9px; border-radius: 999px; white-space: nowrap; color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.stockp-tag.muted { color: var(--text-muted); background: none; border: 1px dashed var(--border); }
+.stockp-price { font-variant-numeric: tabular-nums; font-size: 0.92rem; }
+.stockp-qty { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.stockp-qty strong { font-size: 1.05rem; }
+.stockp-qty small { color: var(--text-muted); }
+.stockp-qty.low strong { color: #ff9f0a; }
+.stockp-qty.zero strong { color: var(--text-muted); font-weight: 500; }
+.stockp-actions { display: flex; justify-content: flex-end; gap: 2px; opacity: 0.45; transition: opacity 0.12s ease; }
+.stockp-row:hover .stockp-actions, .stockp-actions:focus-within { opacity: 1; }
+.stockp-empty, .stockp-note { color: var(--text-muted); font-size: 0.85rem; margin: 0.9rem 0.5rem 0; }
+@media (max-width: 980px) {
+  .stockp-row { grid-template-columns: 44px minmax(0, 1fr) 110px 84px 130px; }
+  .stockp-tags, .stockp-header > span:nth-child(3) { display: none; }
+}

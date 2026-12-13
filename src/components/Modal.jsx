@@ -14,7 +14,7 @@ import { createPortal } from "react-dom";
 // yönlendiriyoruz.
 let modalStack = [];
 
-export default function Modal({ onClose, children, maxWidth = 720 }) {
+export default function Modal({ onClose, children, maxWidth = 720, align = "flex-start" }) {
   // Bir kutudaki metni sürükleyerek seçerken (ör. "tümünü seç") fare bazen
   // popup içeriğinin dışına taşıyor; bırakma (mouseup) arka plana denk
   // gelince tarayıcı "click" olayını arka planın üzerinde üretiyor ve bu,
@@ -46,7 +46,7 @@ export default function Modal({ onClose, children, maxWidth = 720 }) {
         backdropFilter: "blur(8px) saturate(150%)",
         WebkitBackdropFilter: "blur(8px) saturate(150%)",
         display: "flex",
-        alignItems: "flex-start",
+        alignItems: align, // "center": dikeyde ortalı (ör. ürün kartı)
         justifyContent: "center",
         overflowY: "auto",
         padding: "2rem 1rem",

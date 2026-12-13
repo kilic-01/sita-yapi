@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { PencilIcon, TrashIcon } from "./icons.jsx";
-import { Search, Plus, QrCode, ArrowLeftRight, Info, Airplay, History } from "lucide-react";
+import { Search, Plus, ArrowLeftRight, Info, Airplay, History } from "lucide-react";
 import { EmptyStateIllustration } from "./illustrations.jsx";
 import Modal from "./Modal.jsx";
+import { isLowStock } from "../lib/format.js";
 
 const NO_CATEGORY = "(kategorisiz)";
 
@@ -478,173 +479,111 @@ export default function StockPage({ stockItems, onSaved, depots = [], initialSea
   }, [displayKey]);
 
   function renderRow(item) {
+    const qty = Number(item.quantity) || 0;
+    const qtyClass = qty <= 0 ? " zero" : isLowStock(item) ? " low" : "";
+    const tags = rowDepots[item.id]?.length
+      ? rowDepots[item.id].map((r) => ({ id: r.depotId, label: depotName(r.depotId) || "Bilinmeyen depo" }))
+      : (rowDepots[item.id] || !window.api?.listStockItemDepotsFor) && item.depotId && qty > 0
+        ? [{ id: item.depotId, label: depotName(item.depotId) || "Bilinmeyen depo" }] // dağılımı olmayan eski kayıt
+        : rowDepots[item.id] && qty > 0
+          ? [{ id: "none", label: "depo atanmamış", muted: true }]
+          : [];
     return (
-      <div
-        key={item.id}
-        style={{
-          display: "flex",
-          alignItems: "center",
-          gap: "0.75rem",
-          borderBottom: "1px solid var(--border)",
-          padding: "0.5rem 0",
-        }}
-      >
-        {item.imageUrl && (
-          <button
-            type="button"
-            onClick={() => setZoomImage({ url: item.imageUrl, label: item.name || item.code })}
-            title="Görseli büyüt"
-            style={{
-              padding: 0,
-              border: "none",
-              background: "none",
-              cursor: "zoom-in",
-              flexShrink: 0,
-              lineHeight: 0,
-            }}
-          >
-            <img
-              src={item.imageUrl}
-              alt=""
-              style={{ width: 32, height: 32, objectFit: "contain", borderRadius: 6 }}
-              onError={(e) => {
-                e.currentTarget.closest("button").style.display = "none";
-              }}
-            />
-          </button>
-        )}
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <button
-            type="button"
-            className="stock-card-link"
-            title="Ürün kartını aç"
-            onClick={() => setCardId(item.id)}
-            style={{ all: "unset", cursor: "pointer" }}
-          >
-            <strong>{item.code}</strong>
-            {item.name && <small style={{ opacity: 0.7 }}> — {item.name}</small>}
-          </button>
-          {item.barcode && (
-            <QrCode
-              size={14}
-              strokeWidth={1.75}
-              title={`Barkod: ${item.barcode}`}
-              style={{ marginLeft: "0.4rem", verticalAlign: "middle", color: "var(--text)" }}
-            />
-          )}
-          {item.price != null && (
-            <small style={{ opacity: 0.7 }}>
-              {" "}
-              · KDV hariç ₺{Number(item.price).toLocaleString("tr-TR")} · KDV dahil (%20){" "}
-              <strong style={{ opacity: 1, color: "var(--text)" }}>
-                ₺{(Number(item.price) * 1.2).toLocaleString("tr-TR", { maximumFractionDigits: 2 })}
-              </strong>
-            </small>
-          )}
-          {(rowDepots[item.id]?.length
-            ? rowDepots[item.id].map((r) => ({ id: r.depotId, label: rowDepots[item.id].length > 1 ? `${depotName(r.depotId) || "Bilinmeyen depo"} ${r.quantity}` : depotName(r.depotId) || "Bilinmeyen depo" }))
-            : (rowDepots[item.id] || !window.api?.listStockItemDepotsFor) && item.depotId && Number(item.quantity) > 0
-              ? [{ id: item.depotId, label: depotName(item.depotId) || "Bilinmeyen depo" }] // dağılımı olmayan eski kayıt
-              : rowDepots[item.id] && Number(item.quantity) > 0
-                ? [{ id: "none", label: "depo atanmamış", muted: true }]
-                : []
-          ).map((d) => (
-            <span key={d.id}>
-              {" "}
-              <small
-                style={{
-                  color: d.muted ? "var(--text-muted)" : "var(--accent)",
-                  border: `1px ${d.muted ? "dashed var(--text-muted)" : "solid var(--accent)"}`,
-                  borderRadius: 999,
-                  padding: "0.05rem 0.5rem",
-                  display: "inline-block",
-                  whiteSpace: "nowrap",
-                  marginTop: "0.15rem",
+      <div key={item.id} className="stockp-row">
+        <div className="stockp-thumb">
+          {item.imageUrl && (
+            <button
+              type="button"
+              onClick={() => setZoomImage({ url: item.imageUrl, label: item.name || item.code })}
+              title="Görseli büyüt"
+            >
+              <img
+                src={item.imageUrl}
+                alt=""
+                onError={(e) => {
+                  e.currentTarget.closest("button").style.display = "none";
                 }}
-              >
-                {d.label}
-              </small>
+              />
+            </button>
+          )}
+        </div>
+        <button type="button" className="stock-card-link stockp-name" title="Ürün kartını aç" onClick={() => setCardId(item.id)}>
+          <span className="stockp-code">{item.code}</span>
+          {item.name && <span className="stockp-desc">{item.name}</span>}
+        </button>
+        <div className="stockp-tags">
+          {tags.map((d) => (
+            <span key={d.id} className={`stockp-tag${d.muted ? " muted" : ""}`}>
+              {d.label}
             </span>
           ))}
         </div>
-        <div style={{ display: "flex", alignItems: "center", gap: "0.4rem", minWidth: 90, justifyContent: "flex-end" }}>
-          <strong>{item.quantity ?? 0}</strong>
-          <small style={{ opacity: 0.75 }}>{item.unit || "adet"}</small>
+        <div className="stockp-price">
+          {item.price != null
+            ? `₺${(Number(item.price) * 1.2).toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+            : "—"}
         </div>
-        {window.api?.broadcastToTv && (
-          <button
-            type="button"
-            className="icon-btn"
-            title="TV'de Yayınla"
-            aria-label="TV'de Yayınla"
-            disabled={broadcastingId === item.id}
-            onClick={() => broadcastToTv(item)}
-          >
-            <Airplay size={16} strokeWidth={1.75} />
+        <div className={`stockp-qty${qtyClass}`}>
+          <strong>{qty.toLocaleString("tr-TR")}</strong> <small>{item.unit || "adet"}</small>
+        </div>
+        <div className="stockp-actions">
+          {window.api?.broadcastToTv && (
+            <button
+              type="button"
+              className="icon-btn"
+              title="TV'de Yayınla"
+              aria-label="TV'de Yayınla"
+              disabled={broadcastingId === item.id}
+              onClick={() => broadcastToTv(item)}
+            >
+              <Airplay size={16} strokeWidth={1.75} />
+            </button>
+          )}
+          {depots.length >= 2 && (
+            <button type="button" className="icon-btn" title="Depo Transferi" aria-label="Depo Transferi" onClick={() => openTransfer(item)}>
+              <ArrowLeftRight size={16} strokeWidth={1.75} />
+            </button>
+          )}
+          <button type="button" className="icon-btn edit" title="Düzenle" aria-label="Düzenle" onClick={() => startEdit(item)}>
+            <PencilIcon />
           </button>
-        )}
-        {depots.length >= 2 && (
-          <button
-            type="button"
-            className="icon-btn"
-            title="Depo Transferi"
-            aria-label="Depo Transferi"
-            onClick={() => openTransfer(item)}
-          >
-            <ArrowLeftRight size={16} strokeWidth={1.75} />
-          </button>
-        )}
-        <button
-          type="button"
-          className="icon-btn edit"
-          title="Düzenle"
-          aria-label="Düzenle"
-          onClick={() => startEdit(item)}
-        >
-          <PencilIcon />
-        </button>
-        {currentUser?.role === "admin" && (
-          <button
-            type="button"
-            className="icon-btn delete"
-            title="Sil"
-            aria-label="Sil"
-            onClick={() => deleteItem(item)}
-          >
-            <TrashIcon />
-          </button>
-        )}
+          {currentUser?.role === "admin" && (
+            <button type="button" className="icon-btn delete" title="Sil" aria-label="Sil" onClick={() => deleteItem(item)}>
+              <TrashIcon />
+            </button>
+          )}
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="card">
-      <h3>Stok / Yedek Parça</h3>
-      <p>
-        {stockItems.length} kayıtlı ürün. Sipariş sekmesinde bir ürün kodu arattığınızda, burada
-        kayıtlıysa mevcut miktar ve hangi depoda olduğu da gösterilir.
-      </p>
+    <div className="card stockp">
+      <div className="stockp-head">
+        <div>
+          <h3 className="stockp-title">Stok</h3>
+          <p className="stockp-sub">{stockItems.length.toLocaleString("tr-TR")} kayıtlı ürün</p>
+        </div>
+        <button
+          type="button"
+          className={showAddForm ? "secondary" : "primary"}
+          onClick={() => setShowAddForm((s) => !s)}
+          style={{ display: "flex", alignItems: "center", gap: "0.4rem" }}
+        >
+          <Plus
+            size={16}
+            strokeWidth={2}
+            style={{ transform: showAddForm ? "rotate(45deg)" : "none", transition: "transform 0.2s ease" }}
+          />
+          {showAddForm ? "Vazgeç" : "Yeni Ürün"}
+        </button>
+      </div>
       {depots.length === 0 && (
         <div className="error" style={{ marginBottom: "1rem" }}>
           Henüz depo tanımlanmamış — Ayarlar &gt; Depolar'dan ekleyin, sonra ürünlere depo
           atayabilirsiniz.
         </div>
       )}
-
-      <button
-        type="button"
-        className="secondary"
-        onClick={() => setShowAddForm((s) => !s)}
-        style={{ display: "flex", alignItems: "center", gap: "0.4rem", marginBottom: "1rem" }}
-      >
-        <Plus
-          size={16}
-          strokeWidth={1.75}
-          style={{ transform: showAddForm ? "rotate(45deg)" : "none", transition: "transform 0.2s ease" }}
-        />
-        Yeni Ürün Ekle
-      </button>
 
       <div
         style={{
@@ -737,44 +676,29 @@ export default function StockPage({ stockItems, onSaved, depots = [], initialSea
         </div>
       </div>
 
-      <div className="form-row" style={{ alignItems: "flex-end" }}>
-        <label style={{ flex: 1 }}>
-          Ara (kod, isim veya barkod)
-          <div style={{ position: "relative" }}>
-            <Search
-              size={16}
-              strokeWidth={1.75}
-              style={{ position: "absolute", left: 10, top: "50%", transform: "translateY(-50%)", opacity: 0.5 }}
-            />
-            <input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Örn. 4453 ya da barkod numarası"
-              style={{ paddingLeft: "2rem", width: "100%" }}
-            />
-          </div>
-        </label>
-        <label>
-          Kategori
-          <select value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)}>
-            <option value="">Tüm kategoriler</option>
-            {categories.map((c) => (
-              <option key={c} value={c}>
-                {c}
-              </option>
-            ))}
-            {stockItems.some((s) => !s.category) && (
-              <option value={NO_CATEGORY}>{NO_CATEGORY}</option>
-            )}
-          </select>
-        </label>
-        <label>
-          Sıralama
-          <select value={sortOrder} onChange={(e) => setSortOrder(e.target.value)}>
-            <option value="desc">Stok: çoktan aza</option>
-            <option value="asc">Stok: azdan çoğa</option>
-          </select>
-        </label>
+      <div className="stockp-toolbar">
+        <div className="stockp-search">
+          <Search size={16} strokeWidth={1.75} aria-hidden="true" />
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Kod, ürün adı ya da barkod ara"
+            aria-label="Ara (kod, isim veya barkod)"
+          />
+        </div>
+        <select value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)} aria-label="Kategori">
+          <option value="">Tüm kategoriler</option>
+          {categories.map((c) => (
+            <option key={c} value={c}>
+              {c}
+            </option>
+          ))}
+          {stockItems.some((s) => !s.category) && <option value={NO_CATEGORY}>{NO_CATEGORY}</option>}
+        </select>
+        <select value={sortOrder} onChange={(e) => setSortOrder(e.target.value)} aria-label="Sıralama">
+          <option value="desc">Stok: çoktan aza</option>
+          <option value="asc">Stok: azdan çoğa</option>
+        </select>
       </div>
 
       {stockItems.length === 0 ? (
@@ -784,30 +708,29 @@ export default function StockPage({ stockItems, onSaved, depots = [], initialSea
         </div>
       ) : (
         <>
-          {!isFiltering && (
-            <p>
-              <small>
-                Ürünler ({stockItems.length.toLocaleString("tr-TR")}) stok miktarına göre{" "}
-                {sortOrder === "asc" ? "azdan çoğa" : "çoktan aza"} sıralandı. Belirli bir ürünü bulmak
-                için arayın veya bir kategori seçin.
-              </small>
-            </p>
-          )}
           {displayList.length === 0 ? (
-            <p>{isFiltering ? "Bu aramaya/kategoriye uyan ürün bulunamadı." : "Ürün yok."}</p>
+            <p className="stockp-empty">{isFiltering ? "Bu aramaya ya da kategoriye uyan ürün bulunamadı." : "Ürün yok."}</p>
           ) : (
-            <div>{displayList.map(renderRow)}</div>
+            <div className="stockp-list">
+              <div className="stockp-row stockp-header" aria-hidden="true">
+                <span />
+                <span>Ürün</span>
+                <span>Depo</span>
+                <span className="r">Fiyat</span>
+                <span className="r">Stok</span>
+                <span />
+              </div>
+              {displayList.map(renderRow)}
+            </div>
           )}
           {isFiltering && filteredResults.length > SEARCH_RESULT_LIMIT && (
-            <small style={{ opacity: 0.7 }}>
-              +{filteredResults.length - SEARCH_RESULT_LIMIT} sonuç daha var — aramayı daraltın.
-            </small>
+            <p className="stockp-note">+{filteredResults.length - SEARCH_RESULT_LIMIT} sonuç daha var — aramayı daraltın.</p>
           )}
           {!isFiltering && sortedAll.length > LOW_STOCK_DISPLAY_LIMIT && (
-            <small style={{ opacity: 0.7 }}>
-              İlk {LOW_STOCK_DISPLAY_LIMIT} ürün gösteriliyor, +{sortedAll.length - LOW_STOCK_DISPLAY_LIMIT}{" "}
-              ürün daha var — belirli bir ürünü bulmak için arayın.
-            </small>
+            <p className="stockp-note">
+              İlk {LOW_STOCK_DISPLAY_LIMIT} ürün gösteriliyor, +{(sortedAll.length - LOW_STOCK_DISPLAY_LIMIT).toLocaleString("tr-TR")} ürün
+              daha var — belirli bir ürünü bulmak için arayın.
+            </p>
           )}
         </>
       )}
@@ -816,6 +739,7 @@ export default function StockPage({ stockItems, onSaved, depots = [], initialSea
         <Modal
           onClose={() => setCardId(null)}
           maxWidth={cardItem.imageUrl ? 760 : 520}
+          align="center"
         >
           {(() => {
             const unit = cardItem.unit || "adet";
@@ -845,8 +769,6 @@ export default function StockPage({ stockItems, onSaved, depots = [], initialSea
                     },
                   ] // eski tip kayıt
                 : [];
-            const maxQty =
-              rows && rows.length ? Math.max(...rows.map((r) => r.qty)) : 0;
             return (
               <div className={`pcard${cardItem.imageUrl ? " has-img" : ""}`}>
                 <button
@@ -924,17 +846,6 @@ export default function StockPage({ stockItems, onSaved, depots = [], initialSea
                         {rows.map((r) => (
                           <div key={r.id} className="pcard-depot">
                             <span>{r.name}</span>
-                            <span className="pcard-bar">
-                              <i
-                                style={{
-                                  width: `${
-                                    maxQty
-                                      ? Math.max(4, (r.qty / maxQty) * 100)
-                                      : 0
-                                  }%`,
-                                }}
-                              />
-                            </span>
                             <span className="pcard-num">
                               {r.qty.toLocaleString("tr-TR")} {unit}
                             </span>
