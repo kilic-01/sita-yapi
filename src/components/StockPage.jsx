@@ -157,6 +157,10 @@ export default function StockPage({ stockItems, onSaved, depots = [], initialSea
   const editOriginalRef = useRef(null); // düzenleme açıldığındaki hâl (yalnız değişenleri göndermek için)
   const [addError, setAddError] = useState("");
   const [sortOrder, setSortOrder] = useState("desc"); // varsayılan: stoğu en çok olan başta
+  // Ürün kartı popup'ı (2026-12-13): ürün adına basınca açılır. Kart, listedeki
+  // GÜNCEL kayıttan okunur — düzenleme/transfer sonrası hemen güncellenir.
+  const [cardId, setCardId] = useState(null);
+  const [cardDepots, setCardDepots] = useState(null);
   const [newItem, setNewItem] = useState({
     code: "",
     name: "",
@@ -234,6 +238,20 @@ export default function StockPage({ stockItems, onSaved, depots = [], initialSea
   );
 
   const depotName = (id) => depots.find((d) => d.id === id)?.name || "";
+  const cardItem = cardId ? stockItems.find((s) => s.id === cardId) || null : null;
+  useEffect(() => {
+    if (!cardId) return;
+    let alive = true;
+    setCardDepots(null);
+    window.api
+      .listStockItemDepots(cardId)
+      .then((rows) => alive && setCardDepots(rows))
+      .catch(() => alive && setCardDepots([]));
+    return () => {
+      alive = false;
+    };
+    // adet değişince (düzenleme / transfer) depo dağılımı yeniden okunur
+  }, [cardId, cardItem?.quantity]);
   const editDepotOps = makeDepotRowOps(setEditDepotRows, depots);
   const newDepotOps = makeDepotRowOps(setNewDepotRows, depots);
 
@@ -267,6 +285,7 @@ export default function StockPage({ stockItems, onSaved, depots = [], initialSea
       return;
     }
     await window.api.deleteStockItem(item.id, currentUser?.id);
+    if (cardId === item.id) setCardId(null);
     onSaved(stockItems.filter((s) => s.id !== item.id));
   }
 
@@ -469,8 +488,16 @@ export default function StockPage({ stockItems, onSaved, depots = [], initialSea
           </button>
         )}
         <div style={{ flex: 1, minWidth: 0 }}>
-          <strong>{item.code}</strong>
-          {item.name && <small style={{ opacity: 0.7 }}> — {item.name}</small>}
+          <button
+            type="button"
+            className="stock-card-link"
+            title="Ürün kartını aç"
+            onClick={() => setCardId(item.id)}
+            style={{ all: "unset", cursor: "pointer" }}
+          >
+            <strong>{item.code}</strong>
+            {item.name && <small style={{ opacity: 0.7 }}> — {item.name}</small>}
+          </button>
           {item.barcode && (
             <QrCode
               size={14}
@@ -747,6 +774,123 @@ export default function StockPage({ stockItems, onSaved, depots = [], initialSea
             </small>
           )}
         </>
+      )}
+
+      {cardItem && (
+        <Modal onClose={() => setCardId(null)} maxWidth={560}>
+          <div className="card">
+            {cardItem.imageUrl && (
+              <button
+                type="button"
+                onClick={() => setZoomImage({ url: cardItem.imageUrl, label: cardItem.name || cardItem.code })}
+                title="Görseli büyüt"
+                style={{ display: "block", margin: "0 auto 0.75rem", padding: 0, border: "none", background: "#fff", borderRadius: 10, cursor: "zoom-in", lineHeight: 0 }}
+              >
+                <img
+                  src={cardItem.imageUrl}
+                  alt=""
+                  style={{ width: 200, height: 200, objectFit: "contain", borderRadius: 10 }}
+                  onError={(e) => {
+                    e.currentTarget.closest("button").style.display = "none";
+                  }}
+                />
+              </button>
+            )}
+            <h3 style={{ margin: "0 0 0.75rem", lineHeight: 1.3 }}>
+              {cardItem.code}
+              {cardItem.name && <> — {cardItem.name}</>}
+            </h3>
+
+            <div style={{ display: "grid", gridTemplateColumns: "auto 1fr", gap: "0.35rem 1rem", fontSize: "0.9rem" }}>
+              <span style={{ opacity: 0.7 }}>Fiyat (KDV hariç)</span>
+              <span style={{ textAlign: "right" }}>
+                {cardItem.price != null ? `₺${Number(cardItem.price).toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : "—"}
+              </span>
+              {cardItem.price != null && (
+                <>
+                  <span style={{ opacity: 0.7 }}>Fiyat (KDV dahil, %20)</span>
+                  <strong style={{ textAlign: "right" }}>
+                    ₺{(Number(cardItem.price) * 1.2).toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  </strong>
+                </>
+              )}
+              <span style={{ opacity: 0.7 }}>Kategori</span>
+              <span style={{ textAlign: "right" }}>{cardItem.category || "—"}</span>
+              <span style={{ opacity: 0.7 }}>Barkod</span>
+              <span style={{ textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{cardItem.barcode || "—"}</span>
+              <span style={{ opacity: 0.7 }}>Az stok uyarı sınırı</span>
+              <span style={{ textAlign: "right" }}>{cardItem.lowStockThreshold ?? "—"}</span>
+            </div>
+
+            <h4 style={{ margin: "1.1rem 0 0.4rem" }}>Depo Dağılımı</h4>
+            <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.95rem", padding: "0.35rem 0", borderBottom: "1px solid var(--border)" }}>
+              <span>Mevcut miktar (toplam)</span>
+              <strong>
+                {cardItem.quantity ?? 0} {cardItem.unit || "adet"}
+              </strong>
+            </div>
+            {cardDepots === null ? (
+              <p style={{ fontSize: "0.85rem", opacity: 0.7, margin: "0.4rem 0" }}>Yükleniyor…</p>
+            ) : cardDepots.filter((r) => Number(r.quantity) > 0).length === 0 ? (
+              // Eski kayıtlar: depo dağılımı tablosunda satırı yok, yalnız tek depo alanı var
+              // (listedeki depo etiketiyle aynı bilgi).
+              cardItem.depotId && Number(cardItem.quantity) > 0 ? (
+                <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.85rem", opacity: 0.8, padding: "0.25rem 0" }}>
+                  <span>{depotName(cardItem.depotId) || "Bilinmeyen depo"}</span>
+                  <span>
+                    {cardItem.quantity} {cardItem.unit || "adet"}
+                  </span>
+                </div>
+              ) : (
+                <p style={{ fontSize: "0.85rem", opacity: 0.7, margin: "0.4rem 0" }}>Hiçbir depoda stokta değil.</p>
+              )
+            ) : (
+              cardDepots
+                .filter((r) => Number(r.quantity) > 0)
+                .map((r) => (
+                  <div key={r.depotId} style={{ display: "flex", justifyContent: "space-between", fontSize: "0.85rem", opacity: 0.8, padding: "0.25rem 0" }}>
+                    <span>{depotName(r.depotId) || "Bilinmeyen depo"}</span>
+                    <span>
+                      {r.quantity} {cardItem.unit || "adet"}
+                    </span>
+                  </div>
+                ))
+            )}
+
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", marginTop: "1.1rem" }}>
+              <button type="button" className="primary" onClick={() => startEdit(cardItem)} style={{ display: "flex", alignItems: "center", gap: "0.35rem" }}>
+                <PencilIcon /> Düzenle
+              </button>
+              {depots.length >= 2 && (
+                <button type="button" className="secondary" onClick={() => openTransfer(cardItem)} style={{ display: "flex", alignItems: "center", gap: "0.35rem" }}>
+                  <ArrowLeftRight size={16} strokeWidth={1.75} /> Depo Transferi
+                </button>
+              )}
+              <button type="button" className="secondary" onClick={() => openHistory(cardItem)} style={{ display: "flex", alignItems: "center", gap: "0.35rem" }}>
+                <Info size={16} strokeWidth={1.75} /> Geçmiş
+              </button>
+              {window.api?.broadcastToTv && (
+                <button
+                  type="button"
+                  className="secondary"
+                  disabled={broadcastingId === cardItem.id}
+                  onClick={() => broadcastToTv(cardItem)}
+                  style={{ display: "flex", alignItems: "center", gap: "0.35rem" }}
+                >
+                  <Airplay size={16} strokeWidth={1.75} /> TV'de Yayınla
+                </button>
+              )}
+              {currentUser?.role === "admin" && (
+                <button type="button" className="secondary" onClick={() => deleteItem(cardItem)} style={{ display: "flex", alignItems: "center", gap: "0.35rem", color: "var(--danger)" }}>
+                  <TrashIcon /> Sil
+                </button>
+              )}
+              <button type="button" className="secondary" style={{ marginLeft: "auto" }} onClick={() => setCardId(null)}>
+                Kapat
+              </button>
+            </div>
+          </div>
+        </Modal>
       )}
 
       {editDraft && (
