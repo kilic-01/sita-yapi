@@ -11,7 +11,7 @@ android {
         // tarih ekranları çöküyordu. TV modülü ortak değeri (24) kullanmaya devam ediyor.
         minSdkVersion 26
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
+        versionCode 2
         versionName "1.0"
         // Google Maps anahtarı git'e girmez (depo herkese açık): android/local.properties
         // içindeki MAPS_API_KEY'den okunur, manifestteki ${MAPS_API_KEY} yerine yazılır.
