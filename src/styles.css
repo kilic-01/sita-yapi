@@ -1963,3 +1963,100 @@ td {
 @media (prefers-reduced-motion: reduce) {
   .schedule-row-enter { animation: schedule-row-glow 12s ease-out; }
 }
+
+/* ---------- Masaüstü ürün kartı (2026-12-13) ---------- */
+.pcard {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 28px;
+  padding: 32px;
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.18);
+  color: var(--text);
+}
+.pcard.has-img { grid-template-columns: 260px 1fr; }
+@media (max-width: 700px) { .pcard.has-img { grid-template-columns: 1fr; } }
+.pcard-media {
+  align-self: start;
+  aspect-ratio: 1;
+  width: 100%;
+  padding: 18px;
+  border: none;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.05);
+  cursor: zoom-in;
+  line-height: 0;
+}
+.pcard-media img { width: 100%; height: 100%; object-fit: contain; }
+.pcard-body { min-width: 0; display: flex; flex-direction: column; gap: 22px; }
+.pcard-eyebrow {
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  padding-right: 44px;
+}
+.pcard-eyebrow span { font-weight: 500; letter-spacing: 0.04em; text-transform: none; }
+.pcard-title {
+  margin: -14px 0 0;
+  font-size: 1.4rem;
+  font-weight: 600;
+  line-height: 1.28;
+  letter-spacing: -0.01em;
+  padding-right: 44px;
+}
+.pcard-price-main { font-size: 1.75rem; font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.pcard-muted { font-size: 0.82rem; color: var(--text-muted); margin-top: 2px; }
+.pcard-label { font-size: 0.72rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-muted); }
+.pcard-num { font-variant-numeric: tabular-nums; }
+.pcard-stock { border-top: 1px solid var(--border); padding-top: 18px; display: flex; flex-direction: column; gap: 10px; }
+.pcard-stock-head { display: flex; align-items: baseline; justify-content: space-between; }
+.pcard-stock-total { font-size: 1.5rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.pcard-stock-total small { font-size: 0.8rem; font-weight: 500; color: var(--text-muted); }
+/* bütün depo satırları ortak sütunlarda: çubuklar aynı yerde başlayıp biter */
+.pcard-depots { display: grid; grid-template-columns: minmax(90px, auto) 1fr auto; align-items: center; gap: 10px 14px; font-size: 0.88rem; }
+.pcard-depot { display: contents; }
+.pcard-depot > .pcard-num { text-align: right; }
+.pcard-bar { height: 4px; border-radius: 999px; background: color-mix(in srgb, var(--text) 8%, transparent); overflow: hidden; }
+.pcard-bar i { display: block; height: 100%; border-radius: inherit; background: var(--accent); opacity: 0.75; }
+.pcard-meta { display: flex; gap: 36px; border-top: 1px solid var(--border); padding-top: 16px; }
+.pcard-meta > div { display: flex; flex-direction: column; gap: 4px; font-size: 0.9rem; }
+.pcard-hist {
+  position: absolute;
+  top: 18px;
+  right: 18px;
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--card-bg);
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: color 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+}
+.pcard-hist:hover, .pcard-hist:focus-visible { color: var(--text); background: color-mix(in srgb, var(--text) 6%, var(--card-bg)); }
+.pcard-hist::after {
+  content: attr(data-tip);
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: var(--text);
+  color: var(--card-bg);
+  font-size: 0.75rem;
+  font-weight: 500;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(-3px);
+  transition: opacity 0.15s ease, transform 0.15s ease;
+}
+.pcard-hist:hover::after, .pcard-hist:focus-visible::after { opacity: 1; transform: none; }

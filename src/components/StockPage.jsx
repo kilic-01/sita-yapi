@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { PencilIcon, TrashIcon } from "./icons.jsx";
-import { Search, Plus, QrCode, ArrowLeftRight, Info, Airplay } from "lucide-react";
+import { Search, Plus, QrCode, ArrowLeftRight, Info, Airplay, History } from "lucide-react";
 import { EmptyStateIllustration } from "./illustrations.jsx";
 import Modal from "./Modal.jsx";
 
@@ -777,119 +777,155 @@ export default function StockPage({ stockItems, onSaved, depots = [], initialSea
       )}
 
       {cardItem && (
-        <Modal onClose={() => setCardId(null)} maxWidth={560}>
-          <div className="card">
-            {cardItem.imageUrl && (
-              <button
-                type="button"
-                onClick={() => setZoomImage({ url: cardItem.imageUrl, label: cardItem.name || cardItem.code })}
-                title="Görseli büyüt"
-                style={{ display: "block", margin: "0 auto 0.75rem", padding: 0, border: "none", background: "#fff", borderRadius: 10, cursor: "zoom-in", lineHeight: 0 }}
-              >
-                <img
-                  src={cardItem.imageUrl}
-                  alt=""
-                  style={{ width: 200, height: 200, objectFit: "contain", borderRadius: 10 }}
-                  onError={(e) => {
-                    e.currentTarget.closest("button").style.display = "none";
-                  }}
-                />
-              </button>
-            )}
-            <h3 style={{ margin: "0 0 0.75rem", lineHeight: 1.3 }}>
-              {cardItem.code}
-              {cardItem.name && <> — {cardItem.name}</>}
-            </h3>
-
-            <div style={{ display: "grid", gridTemplateColumns: "auto 1fr", gap: "0.35rem 1rem", fontSize: "0.9rem" }}>
-              <span style={{ opacity: 0.7 }}>Fiyat (KDV hariç)</span>
-              <span style={{ textAlign: "right" }}>
-                {cardItem.price != null ? `₺${Number(cardItem.price).toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : "—"}
-              </span>
-              {cardItem.price != null && (
-                <>
-                  <span style={{ opacity: 0.7 }}>Fiyat (KDV dahil, %20)</span>
-                  <strong style={{ textAlign: "right" }}>
-                    ₺{(Number(cardItem.price) * 1.2).toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                  </strong>
-                </>
-              )}
-              <span style={{ opacity: 0.7 }}>Kategori</span>
-              <span style={{ textAlign: "right" }}>{cardItem.category || "—"}</span>
-              <span style={{ opacity: 0.7 }}>Barkod</span>
-              <span style={{ textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{cardItem.barcode || "—"}</span>
-              <span style={{ opacity: 0.7 }}>Az stok uyarı sınırı</span>
-              <span style={{ textAlign: "right" }}>{cardItem.lowStockThreshold ?? "—"}</span>
-            </div>
-
-            <h4 style={{ margin: "1.1rem 0 0.4rem" }}>Depo Dağılımı</h4>
-            <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.95rem", padding: "0.35rem 0", borderBottom: "1px solid var(--border)" }}>
-              <span>Mevcut miktar (toplam)</span>
-              <strong>
-                {cardItem.quantity ?? 0} {cardItem.unit || "adet"}
-              </strong>
-            </div>
-            {cardDepots === null ? (
-              <p style={{ fontSize: "0.85rem", opacity: 0.7, margin: "0.4rem 0" }}>Yükleniyor…</p>
-            ) : cardDepots.filter((r) => Number(r.quantity) > 0).length === 0 ? (
-              // Eski kayıtlar: depo dağılımı tablosunda satırı yok, yalnız tek depo alanı var
-              // (listedeki depo etiketiyle aynı bilgi).
-              cardItem.depotId && Number(cardItem.quantity) > 0 ? (
-                <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.85rem", opacity: 0.8, padding: "0.25rem 0" }}>
-                  <span>{depotName(cardItem.depotId) || "Bilinmeyen depo"}</span>
-                  <span>
-                    {cardItem.quantity} {cardItem.unit || "adet"}
-                  </span>
-                </div>
-              ) : (
-                <p style={{ fontSize: "0.85rem", opacity: 0.7, margin: "0.4rem 0" }}>Hiçbir depoda stokta değil.</p>
-              )
-            ) : (
-              cardDepots
-                .filter((r) => Number(r.quantity) > 0)
-                .map((r) => (
-                  <div key={r.depotId} style={{ display: "flex", justifyContent: "space-between", fontSize: "0.85rem", opacity: 0.8, padding: "0.25rem 0" }}>
-                    <span>{depotName(r.depotId) || "Bilinmeyen depo"}</span>
-                    <span>
-                      {r.quantity} {cardItem.unit || "adet"}
-                    </span>
-                  </div>
-                ))
-            )}
-
-            <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", marginTop: "1.1rem" }}>
-              <button type="button" className="primary" onClick={() => startEdit(cardItem)} style={{ display: "flex", alignItems: "center", gap: "0.35rem" }}>
-                <PencilIcon /> Düzenle
-              </button>
-              {depots.length >= 2 && (
-                <button type="button" className="secondary" onClick={() => openTransfer(cardItem)} style={{ display: "flex", alignItems: "center", gap: "0.35rem" }}>
-                  <ArrowLeftRight size={16} strokeWidth={1.75} /> Depo Transferi
-                </button>
-              )}
-              <button type="button" className="secondary" onClick={() => openHistory(cardItem)} style={{ display: "flex", alignItems: "center", gap: "0.35rem" }}>
-                <Info size={16} strokeWidth={1.75} /> Geçmiş
-              </button>
-              {window.api?.broadcastToTv && (
+        <Modal
+          onClose={() => setCardId(null)}
+          maxWidth={cardItem.imageUrl ? 760 : 520}
+        >
+          {(() => {
+            const unit = cardItem.unit || "adet";
+            const tl = (n) =>
+              `₺${Number(n).toLocaleString("tr-TR", {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2,
+              })}`;
+            const total = Number(cardItem.quantity) || 0;
+            const rows =
+              cardDepots === null
+                ? null
+                : cardDepots.filter((r) => Number(r.quantity) > 0).length
+                ? cardDepots
+                    .filter((r) => Number(r.quantity) > 0)
+                    .map((r) => ({
+                      id: r.depotId,
+                      name: depotName(r.depotId) || "Bilinmeyen depo",
+                      qty: Number(r.quantity),
+                    }))
+                : cardItem.depotId && total > 0
+                ? [
+                    {
+                      id: cardItem.depotId,
+                      name: depotName(cardItem.depotId) || "Bilinmeyen depo",
+                      qty: total,
+                    },
+                  ] // eski tip kayıt
+                : [];
+            const maxQty =
+              rows && rows.length ? Math.max(...rows.map((r) => r.qty)) : 0;
+            return (
+              <div className={`pcard${cardItem.imageUrl ? " has-img" : ""}`}>
                 <button
                   type="button"
-                  className="secondary"
-                  disabled={broadcastingId === cardItem.id}
-                  onClick={() => broadcastToTv(cardItem)}
-                  style={{ display: "flex", alignItems: "center", gap: "0.35rem" }}
+                  className="pcard-hist"
+                  data-tip="Geçmiş"
+                  aria-label="Geçmiş"
+                  onClick={() => openHistory(cardItem)}
                 >
-                  <Airplay size={16} strokeWidth={1.75} /> TV'de Yayınla
+                  <History size={17} strokeWidth={1.75} />
                 </button>
-              )}
-              {currentUser?.role === "admin" && (
-                <button type="button" className="secondary" onClick={() => deleteItem(cardItem)} style={{ display: "flex", alignItems: "center", gap: "0.35rem", color: "var(--danger)" }}>
-                  <TrashIcon /> Sil
-                </button>
-              )}
-              <button type="button" className="secondary" style={{ marginLeft: "auto" }} onClick={() => setCardId(null)}>
-                Kapat
-              </button>
-            </div>
-          </div>
+
+                {cardItem.imageUrl && (
+                  <button
+                    type="button"
+                    className="pcard-media"
+                    title="Görseli büyüt"
+                    onClick={() =>
+                      setZoomImage({
+                        url: cardItem.imageUrl,
+                        label: cardItem.name || cardItem.code,
+                      })
+                    }
+                  >
+                    <img
+                      src={cardItem.imageUrl}
+                      alt=""
+                      onError={(e) => {
+                        e.currentTarget.closest(".pcard-media").style.display =
+                          "none";
+                      }}
+                    />
+                  </button>
+                )}
+
+                <div className="pcard-body">
+                  <div className="pcard-eyebrow">
+                    {cardItem.code}
+                    {cardItem.category && <span> · {cardItem.category}</span>}
+                  </div>
+                  <h2 className="pcard-title">
+                    {cardItem.name || cardItem.code}
+                  </h2>
+
+                  <div className="pcard-price">
+                    {cardItem.price != null ? (
+                      <>
+                        <div className="pcard-price-main">
+                          {tl(Number(cardItem.price) * 1.2)}
+                        </div>
+                        <div className="pcard-muted">
+                          KDV dahil · KDV hariç {tl(cardItem.price)}
+                        </div>
+                      </>
+                    ) : (
+                      <div className="pcard-muted">Fiyat girilmemiş</div>
+                    )}
+                  </div>
+
+                  <div className="pcard-stock">
+                    <div className="pcard-stock-head">
+                      <span className="pcard-label">Stok</span>
+                      <span className="pcard-stock-total">
+                        {total.toLocaleString("tr-TR")} <small>{unit}</small>
+                      </span>
+                    </div>
+                    {rows === null ? (
+                      <div className="pcard-muted">Yükleniyor…</div>
+                    ) : rows.length === 0 ? (
+                      <div className="pcard-muted">
+                        Hiçbir depoda stokta değil.
+                      </div>
+                    ) : (
+                      <div className="pcard-depots">
+                        {rows.map((r) => (
+                          <div key={r.id} className="pcard-depot">
+                            <span>{r.name}</span>
+                            <span className="pcard-bar">
+                              <i
+                                style={{
+                                  width: `${
+                                    maxQty
+                                      ? Math.max(4, (r.qty / maxQty) * 100)
+                                      : 0
+                                  }%`,
+                                }}
+                              />
+                            </span>
+                            <span className="pcard-num">
+                              {r.qty.toLocaleString("tr-TR")} {unit}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="pcard-meta">
+                    <div>
+                      <span className="pcard-label">Barkod</span>
+                      <span className="pcard-num">
+                        {cardItem.barcode || "—"}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="pcard-label">Az stok sınırı</span>
+                      <span className="pcard-num">
+                        {cardItem.lowStockThreshold ?? "—"}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
         </Modal>
       )}
 
