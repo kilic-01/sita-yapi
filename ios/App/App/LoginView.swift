@@ -76,16 +76,21 @@ struct LoginView: View {
             Button {
                 Task { await login() }
             } label: {
-                if isLoading {
-                    ProgressView().tint(.white)
-                } else {
-                    Text("Giriş Yap").fontWeight(.semibold)
+                // Kapsülün TAMAMI dokunmayı algılasın (2026-12-13): eskiden çerçeve ve
+                // arka plan düğmenin dışındaydı, yalnız "Giriş Yap" yazısına basınca çalışıyordu.
+                Group {
+                    if isLoading {
+                        ProgressView().tint(.white)
+                    } else {
+                        Text("Giriş Yap").fontWeight(.semibold)
+                    }
                 }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 14)
+                .background(.tint, in: Capsule())
+                .foregroundStyle(.white)
+                .contentShape(Capsule())
             }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 14)
-            .background(.tint, in: Capsule())
-            .foregroundStyle(.white)
             .padding(.horizontal, 32)
             .disabled(isLoading || name.isEmpty || password.isEmpty)
 
