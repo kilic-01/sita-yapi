@@ -1980,7 +1980,7 @@ td {
 .pcard.has-img { grid-template-columns: 260px 1fr; }
 @media (max-width: 700px) { .pcard.has-img { grid-template-columns: 1fr; } }
 .pcard-media {
-  align-self: start;
+  align-self: center; /* görsel kartta dikeyde ortalı */
   aspect-ratio: 1;
   width: 100%;
   padding: 18px;

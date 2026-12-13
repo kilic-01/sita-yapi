@@ -1119,8 +1119,8 @@ export default function StockPage({ stockItems, onSaved, depots = [], initialSea
       )}
 
       {historyItem && (
-        <Modal onClose={() => setHistoryItem(null)}>
-          <div className="card">
+        <Modal onClose={() => setHistoryItem(null)} align="center">
+          <div className="card" style={{ margin: 0 }}>
             <h3>Stok Geçmişi</h3>
             <p style={{ fontSize: "0.82rem", opacity: 0.7, margin: "0 0 0.75rem" }}>
               <strong>{historyItem.code}</strong>

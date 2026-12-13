@@ -1751,9 +1751,13 @@ export async function getStockItemActivity(stockItemId) {
     .eq("entityType", "stock")
     .ilike("description", `%${item.code}%`)
     .order("createdAt", { ascending: false })
-    .limit(100);
+    .limit(300);
   if (error) throw new Error(error.message);
-  return data || [];
+  // "İçinde geçen" araması A47222 için A4722234'ü de getiriyordu (2026-12-13):
+  // kod yalnız TAM eşleşirse (öncesi/sonrası harf-rakam değilse) sayılır.
+  const esc = String(item.code).trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const exact = new RegExp(`(^|[^\\p{L}\\p{N}])${esc}(?![\\p{L}\\p{N}])`, "iu");
+  return (data || []).filter((e) => exact.test(e.description || "")).slice(0, 100);
 }
 
 // Mobil barkod okuma aracı için — telefon kamerasıyla okutulan barkoda
