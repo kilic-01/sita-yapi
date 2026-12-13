@@ -3,7 +3,6 @@ import { PencilIcon, TrashIcon } from "./icons.jsx";
 import { Search, Plus, QrCode, ArrowLeftRight, Info, Airplay } from "lucide-react";
 import { EmptyStateIllustration } from "./illustrations.jsx";
 import Modal from "./Modal.jsx";
-import { isLowStock, DEFAULT_LOW_STOCK_THRESHOLD } from "../lib/format.js";
 
 const NO_CATEGORY = "(kategorisiz)";
 
@@ -157,6 +156,7 @@ export default function StockPage({ stockItems, onSaved, depots = [], initialSea
   const [editDraft, setEditDraft] = useState(null);
   const editOriginalRef = useRef(null); // düzenleme açıldığındaki hâl (yalnız değişenleri göndermek için)
   const [addError, setAddError] = useState("");
+  const [sortOrder, setSortOrder] = useState("desc"); // varsayılan: stoğu en çok olan başta
   const [newItem, setNewItem] = useState({
     code: "",
     name: "",
@@ -403,22 +403,17 @@ export default function StockPage({ stockItems, onSaved, depots = [], initialSea
 
   const term = debouncedSearch.trim().toLowerCase();
   const isFiltering = Boolean(term || categoryFilter);
-  const lowStock = useMemo(() => {
-    // Kritiklik sırasına göre (eksiye en çok düşen önce) sıralanmadan
-    // ilk LOW_STOCK_DISPLAY_LIMIT'e kesilirse, hangi ürünlerin gösterileceği
-    // sadece stockItems dizisindeki (rastgele/ekleniş) sırasına bağlı kalırdı
-    // — asıl kritik olanlar listenin başında görünmeyebilirdi.
-    return stockItems
-      .filter(isLowStock)
-      .sort((a, b) => {
-        const aOver = Number(a.quantity) - (a.lowStockThreshold ?? DEFAULT_LOW_STOCK_THRESHOLD);
-        const bOver = Number(b.quantity) - (b.lowStockThreshold ?? DEFAULT_LOW_STOCK_THRESHOLD);
-        return aOver - bOver;
-      });
-  }, [stockItems]);
+  // Kullanıcı kararı (2026-12-13): liste varsayılan olarak STOĞU EN ÇOK olandan
+  // en aza sıralanır; "azdan çoğa" seçilebilir (seçim hatırlanmaz). Eskiden
+  // varsayılan liste "az stoklu" ürünlerdi (en kritik başta).
+  const byQuantity = useMemo(() => {
+    const dir = sortOrder === "asc" ? 1 : -1;
+    return (a, b) => dir * ((Number(a.quantity) || 0) - (Number(b.quantity) || 0)) || String(a.code || "").localeCompare(String(b.code || ""), "tr");
+  }, [sortOrder]);
+  const sortedAll = useMemo(() => [...stockItems].sort(byQuantity), [stockItems, byQuantity]);
   const filteredResults = useMemo(() => {
     if (!isFiltering) return [];
-    return stockItems.filter((s) => {
+    return sortedAll.filter((s) => {
       if (categoryFilter) {
         const itemCategory = s.category || NO_CATEGORY;
         if (itemCategory !== categoryFilter) return false;
@@ -432,10 +427,10 @@ export default function StockPage({ stockItems, onSaved, depots = [], initialSea
       }
       return true;
     });
-  }, [stockItems, isFiltering, categoryFilter, term]);
+  }, [sortedAll, isFiltering, categoryFilter, term]);
   const displayList = isFiltering
     ? filteredResults.slice(0, SEARCH_RESULT_LIMIT)
-    : lowStock.slice(0, LOW_STOCK_DISPLAY_LIMIT);
+    : sortedAll.slice(0, LOW_STOCK_DISPLAY_LIMIT);
 
   function renderRow(item) {
     return (
@@ -710,6 +705,13 @@ export default function StockPage({ stockItems, onSaved, depots = [], initialSea
             )}
           </select>
         </label>
+        <label>
+          Sıralama
+          <select value={sortOrder} onChange={(e) => setSortOrder(e.target.value)}>
+            <option value="desc">Stok: çoktan aza</option>
+            <option value="asc">Stok: azdan çoğa</option>
+          </select>
+        </label>
       </div>
 
       {stockItems.length === 0 ? (
@@ -722,13 +724,14 @@ export default function StockPage({ stockItems, onSaved, depots = [], initialSea
           {!isFiltering && (
             <p>
               <small>
-                Az stoklu ({lowStock.length}) ürünler aşağıda listelendi. Belirli bir ürünü bulmak
+                Ürünler ({stockItems.length.toLocaleString("tr-TR")}) stok miktarına göre{" "}
+                {sortOrder === "asc" ? "azdan çoğa" : "çoktan aza"} sıralandı. Belirli bir ürünü bulmak
                 için arayın veya bir kategori seçin.
               </small>
             </p>
           )}
           {displayList.length === 0 ? (
-            <p>{isFiltering ? "Bu aramaya/kategoriye uyan ürün bulunamadı." : "Az stoklu ürün yok."}</p>
+            <p>{isFiltering ? "Bu aramaya/kategoriye uyan ürün bulunamadı." : "Ürün yok."}</p>
           ) : (
             <div>{displayList.map(renderRow)}</div>
           )}
@@ -737,9 +740,9 @@ export default function StockPage({ stockItems, onSaved, depots = [], initialSea
               +{filteredResults.length - SEARCH_RESULT_LIMIT} sonuç daha var — aramayı daraltın.
             </small>
           )}
-          {!isFiltering && lowStock.length > LOW_STOCK_DISPLAY_LIMIT && (
+          {!isFiltering && sortedAll.length > LOW_STOCK_DISPLAY_LIMIT && (
             <small style={{ opacity: 0.7 }}>
-              En kritik {LOW_STOCK_DISPLAY_LIMIT} ürün gösteriliyor, +{lowStock.length - LOW_STOCK_DISPLAY_LIMIT}{" "}
+              İlk {LOW_STOCK_DISPLAY_LIMIT} ürün gösteriliyor, +{sortedAll.length - LOW_STOCK_DISPLAY_LIMIT}{" "}
               ürün daha var — belirli bir ürünü bulmak için arayın.
             </small>
           )}
