@@ -1883,6 +1883,21 @@ async function resyncStockItemTotal(stockItemId, actingUserId) {
   return total;
 }
 
+// Stok listesindeki depo etiketleri için TOPLU okuma (2026-12-13): listede
+// görünen ürünlerin depo dağılımı tek istekte. Etiket eskiden artık
+// güncellenmeyen stockItems.depotId'den okunuyordu (canlıda 192 üründe hiç,
+// 41 üründe yanlış depo görünüyordu).
+export async function getStockItemDepotsFor(stockItemIds) {
+  const ids = [...new Set((Array.isArray(stockItemIds) ? stockItemIds : []).map(String))].slice(0, 500);
+  if (!ids.length) return [];
+  const { data, error } = await supabase
+    .from("stockItemDepots")
+    .select("stockItemId,depotId,quantity")
+    .in("stockItemId", ids);
+  if (error) throw new Error(error.message);
+  return data || [];
+}
+
 export async function getStockItemDepots(stockItemId) {
   const { data, error } = await supabase
     .from("stockItemDepots")

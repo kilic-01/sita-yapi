@@ -451,6 +451,32 @@ export default function StockPage({ stockItems, onSaved, depots = [], initialSea
     ? filteredResults.slice(0, SEARCH_RESULT_LIMIT)
     : sortedAll.slice(0, LOW_STOCK_DISPLAY_LIMIT);
 
+  // Listede görünen ürünlerin depo dağılımı (etiketler için), tek toplu istekle.
+  // Adetler değişince (düzenleme/transfer/telefon) yeniden okunur.
+  const [rowDepots, setRowDepots] = useState({});
+  const displayKey = displayList.map((i) => `${i.id}:${i.quantity}`).join("|");
+  useEffect(() => {
+    if (!window.api?.listStockItemDepotsFor || !displayList.length) return;
+    let alive = true;
+    const t = setTimeout(() => {
+      window.api
+        .listStockItemDepotsFor(displayList.map((i) => i.id))
+        .then((rows) => {
+          if (!alive) return;
+          const by = {};
+          for (const i of displayList) by[i.id] = []; // okundu (depo satırı olmasa da)
+          for (const r of rows) if (Number(r.quantity) > 0) (by[r.stockItemId] ||= []).push(r);
+          setRowDepots(by);
+        })
+        .catch(() => {});
+    }, 150);
+    return () => {
+      alive = false;
+      clearTimeout(t);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [displayKey]);
+
   function renderRow(item) {
     return (
       <div
@@ -515,21 +541,31 @@ export default function StockPage({ stockItems, onSaved, depots = [], initialSea
               </strong>
             </small>
           )}
-          {item.depotId && (
-            <>
+          {(rowDepots[item.id]?.length
+            ? rowDepots[item.id].map((r) => ({ id: r.depotId, label: rowDepots[item.id].length > 1 ? `${depotName(r.depotId) || "Bilinmeyen depo"} ${r.quantity}` : depotName(r.depotId) || "Bilinmeyen depo" }))
+            : (rowDepots[item.id] || !window.api?.listStockItemDepotsFor) && item.depotId && Number(item.quantity) > 0
+              ? [{ id: item.depotId, label: depotName(item.depotId) || "Bilinmeyen depo" }] // dağılımı olmayan eski kayıt
+              : rowDepots[item.id] && Number(item.quantity) > 0
+                ? [{ id: "none", label: "depo atanmamış", muted: true }]
+                : []
+          ).map((d) => (
+            <span key={d.id}>
               {" "}
               <small
                 style={{
-                  color: "var(--accent)",
-                  border: "1px solid var(--accent)",
+                  color: d.muted ? "var(--text-muted)" : "var(--accent)",
+                  border: `1px ${d.muted ? "dashed var(--text-muted)" : "solid var(--accent)"}`,
                   borderRadius: 999,
                   padding: "0.05rem 0.5rem",
+                  display: "inline-block",
+                  whiteSpace: "nowrap",
+                  marginTop: "0.15rem",
                 }}
               >
-                {depotName(item.depotId) || "Bilinmeyen depo"}
+                {d.label}
               </small>
-            </>
-          )}
+            </span>
+          ))}
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: "0.4rem", minWidth: 90, justifyContent: "flex-end" }}>
           <strong>{item.quantity ?? 0}</strong>

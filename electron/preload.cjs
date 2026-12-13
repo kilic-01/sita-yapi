@@ -91,6 +91,7 @@ contextBridge.exposeInMainWorld("api", {
   updateStockItem: (id, patch, actingUserId) => ipcRenderer.invoke("stock:update", { id, patch, actingUserId }),
   deleteStockItem: (id, actingUserId) => ipcRenderer.invoke("stock:delete", { id, actingUserId }),
   listStockItemDepots: (stockItemId) => ipcRenderer.invoke("stock:depots:list", stockItemId),
+  listStockItemDepotsFor: (stockItemIds) => ipcRenderer.invoke("stock:depots:listFor", stockItemIds),
   setStockItemDepotQuantity: (stockItemId, depotId, quantity, actingUserId) =>
     ipcRenderer.invoke("stock:depots:set", { stockItemId, depotId, quantity, actingUserId }),
   removeStockItemDepot: (stockItemId, depotId, actingUserId) =>

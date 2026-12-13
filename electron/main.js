@@ -622,6 +622,7 @@ ipcMain.handle("stock:update", (_e, { id, patch, actingUserId }) =>
 );
 ipcMain.handle("stock:delete", (_e, { id, actingUserId }) => handlers.deleteStockItem(id, actingUserId));
 ipcMain.handle("stock:depots:list", (_e, stockItemId) => handlers.getStockItemDepots(stockItemId));
+ipcMain.handle("stock:depots:listFor", (_e, stockItemIds) => handlers.getStockItemDepotsFor(stockItemIds));
 ipcMain.handle("stock:depots:set", (_e, { stockItemId, depotId, quantity, actingUserId }) =>
   handlers.setStockItemDepotQuantity(stockItemId, depotId, quantity, actingUserId)
 );

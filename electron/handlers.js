@@ -932,6 +932,10 @@ export function deleteStockItem(id, actingUserId) {
   return db.deleteStockItemRow(id, actingUserId);
 }
 
+export function getStockItemDepotsFor(stockItemIds) {
+  return db.getStockItemDepotsFor(stockItemIds);
+}
+
 export function getStockItemDepots(stockItemId) {
   return db.getStockItemDepots(stockItemId);
 }
