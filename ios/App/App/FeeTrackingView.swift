@@ -144,6 +144,7 @@ struct FeeEntryFormView: View {
             Section("Tutar") {
                 TextField("Tutar", text: $amountText)
                     .keyboardType(.decimalPad)
+                    .easyTapField()
             }
             Section("Tarih") {
                 DatePicker("Tarih", selection: $date, displayedComponents: .date)

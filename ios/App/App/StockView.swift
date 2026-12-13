@@ -665,9 +665,11 @@ struct StockEditView: View {
             Section("Fiyat / Barkod") {
                 TextField("Fiyat (KDV hariç)", text: $price)
                     .keyboardType(.decimalPad)
+                    .easyTapField()
                 HStack {
                     TextField("Barkod", text: $barcode)
                         .keyboardType(.numberPad)
+                        .easyTapField()
                     Button {
                         showBarcodeScanner = true
                     } label: {
@@ -676,6 +678,7 @@ struct StockEditView: View {
                 }
                 TextField("Az Stok Eşiği", text: $lowStockThreshold)
                     .keyboardType(.numberPad)
+                    .easyTapField()
             }
             if let errorMessage {
                 Text(errorMessage).foregroundStyle(.red)
@@ -873,9 +876,11 @@ struct StockCreateView: View {
             Section("Fiyat / Barkod") {
                 TextField("Fiyat (KDV hariç)", text: $price)
                     .keyboardType(.decimalPad)
+                    .easyTapField()
                 HStack {
                     TextField("Barkod", text: $barcode)
                         .keyboardType(.numberPad)
+                        .easyTapField()
                     Button {
                         showBarcodeScanner = true
                     } label: {

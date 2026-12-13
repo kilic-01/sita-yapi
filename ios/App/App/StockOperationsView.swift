@@ -20,6 +20,34 @@ struct DepotRow: Identifiable {
 /// Desktop'taki StockPage.jsx "Depo Dağılımı" satır listesi editörünün native
 /// karşılığı — hem "Yeni Ürün Ekle" formunda hem (ileride) başka yerlerde
 /// aynı satır ekleme/kaldırma mantığı tekrarlanmasın diye.
+/// Dar sayı kutularının dokunma alanını büyütür (2026-12-13). Form satırında bir
+/// TextField yalnız yazının yüksekliği kadar dokunma alır; rakamın tam üstüne
+/// basılmazsa dokunuşu satır yutuyor, klavye birkaç denemede açılıyordu. Artık
+/// kutunun bütün alanı (en az 44 nokta yükseklik) dokununca klavyeyi açar.
+/// width nil ise kutu satırdaki boş genişliği kaplar.
+struct EasyTapFieldModifier: ViewModifier {
+    let width: CGFloat?
+    @FocusState private var focused: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .focused($focused)
+            .frame(width: width)
+            .frame(maxWidth: width == nil ? .infinity : nil, minHeight: 44)
+            .contentShape(Rectangle())
+            .onTapGesture { focused = true }
+    }
+}
+
+extension View {
+    func easyTapField(width: CGFloat? = nil) -> some View { modifier(EasyTapFieldModifier(width: width)) }
+}
+
+/// Açık klavyeyi kapatır ("Bitti" düğmeleri için).
+@MainActor func dismissKeyboard() {
+    UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+}
+
 struct DepotRowsEditorView: View {
     @Binding var rows: [DepotRow]
     let depots: [Depot]
@@ -43,8 +71,8 @@ struct DepotRowsEditorView: View {
                 .labelsHidden()
                 TextField("Miktar", text: $row.quantity)
                     .keyboardType(.numberPad)
-                    .frame(width: 70)
                     .multilineTextAlignment(.trailing)
+                    .easyTapField()
             }
         }
         .onDelete { rows.remove(atOffsets: $0) }
@@ -118,6 +146,7 @@ struct StockTransferView: View {
                     TextField("Miktar", text: $qty)
                         .keyboardType(.numberPad)
                         .font(.title2.bold())
+                        .easyTapField()
                     if fromDepotId != nil {
                         Text("Kaynakta \(availableInFrom) adet var.").font(.caption).foregroundStyle(.secondary)
                     }

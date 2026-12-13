@@ -106,12 +106,12 @@ struct QuickSaleView: View {
                         }
                         HStack {
                             TextField("Adet", value: Binding(get: { items[index].qty ?? 1 }, set: { items[index].qty = $0 }), format: .number)
-                                .keyboardType(.decimalPad).frame(width: 55)
+                                .keyboardType(.decimalPad).easyTapField(width: 55)
                             TextField("Birim Fiyat", value: Binding(get: { items[index].unitPrice ?? 0 }, set: { items[index].unitPrice = $0 }), format: .number)
-                                .keyboardType(.decimalPad)
+                                .keyboardType(.decimalPad).easyTapField()
                             Text("KDV %")
                             TextField("20", value: Binding(get: { items[index].vatRate ?? 20 }, set: { items[index].vatRate = $0 }), format: .number)
-                                .keyboardType(.decimalPad).frame(width: 40)
+                                .keyboardType(.decimalPad).easyTapField(width: 40)
                         }
                     }
                 }

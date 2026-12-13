@@ -346,16 +346,14 @@ struct QuoteCreateView: View {
                         HStack {
                             TextField("Adet", value: Binding(get: { item.qty ?? 1 }, set: { item.qty = $0 }), format: .number)
                                 .keyboardType(.decimalPad)
-                                .focused($numberFieldFocused)
-                                .frame(width: 60)
+                                .easyTapField(width: 60)
                             TextField("Birim Fiyat", value: Binding(get: { item.unitPrice ?? 0 }, set: { item.unitPrice = $0 }), format: .number)
                                 .keyboardType(.decimalPad)
-                                .focused($numberFieldFocused)
+                                .easyTapField()
                             Text("KDV %")
                             TextField("20", value: Binding(get: { item.vatRate ?? 20 }, set: { item.vatRate = $0 }), format: .number)
                                 .keyboardType(.decimalPad)
-                                .focused($numberFieldFocused)
-                                .frame(width: 40)
+                                .easyTapField(width: 40)
                         }
                     }
                 }
@@ -392,7 +390,7 @@ struct QuoteCreateView: View {
             // Sayı klavyesinde (decimalPad) Enter/Bitti tuşu yok; klavyeyi kapatmak için.
             ToolbarItemGroup(placement: .keyboard) {
                 Spacer()
-                Button("Bitti") { numberFieldFocused = false; focusedCodeItem = nil }
+                Button("Bitti") { numberFieldFocused = false; focusedCodeItem = nil; dismissKeyboard() }
             }
             ToolbarItem(placement: .topBarLeading) {
                 Button("İptal") { dismiss() }
