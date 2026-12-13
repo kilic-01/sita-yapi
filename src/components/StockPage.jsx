@@ -145,7 +145,8 @@ function makeDepotRowOps(setRows, depots) {
   };
 }
 
-export default function StockPage({ stockItems, onSaved, depots = [], initialSearch = "", currentUser, showToast }) {
+export default function StockPage({ stockItems, onSaved, depots = [], initialSearch = "", currentUser, showToast, tvPanel = null }) {
+  const [showTvPanel, setShowTvPanel] = useState(false); // varsayılan kapalı
   const [search, setSearch] = useState(initialSearch);
   const [debouncedSearch, setDebouncedSearch] = useState(initialSearch);
   useEffect(() => {
@@ -571,6 +572,19 @@ export default function StockPage({ stockItems, onSaved, depots = [], initialSea
           <h3 className="stockp-title">Stok</h3>
           <p className="stockp-sub">{stockItems.length.toLocaleString("tr-TR")} kayıtlı ürün</p>
         </div>
+        <div className="stockp-head-actions">
+        {tvPanel && (
+          <button
+            type="button"
+            className={`stockp-tv-toggle${showTvPanel ? " on" : ""}`}
+            data-tip={showTvPanel ? "TV panelini kapat" : "VitrA ürününü TV'de göster"}
+            aria-label="VitrA ürününü TV'de göster"
+            aria-expanded={showTvPanel}
+            onClick={() => setShowTvPanel((v) => !v)}
+          >
+            <Airplay size={18} strokeWidth={1.75} />
+          </button>
+        )}
         <button
           type="button"
           className={showAddForm ? "secondary" : "primary"}
@@ -584,7 +598,13 @@ export default function StockPage({ stockItems, onSaved, depots = [], initialSea
           />
           {showAddForm ? "Vazgeç" : "Yeni Ürün"}
         </button>
+        </div>
       </div>
+      {tvPanel && (
+        <div className={`stockp-tv${showTvPanel ? " open" : ""}`} aria-hidden={!showTvPanel}>
+          <div className="stockp-tv-inner">{tvPanel}</div>
+        </div>
+      )}
       {depots.length === 0 && (
         <div className="error" style={{ marginBottom: "1rem" }}>
           Henüz depo tanımlanmamış — Ayarlar &gt; Depolar'dan ekleyin, sonra ürünlere depo

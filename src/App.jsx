@@ -954,8 +954,10 @@ export default function App() {
         {B2B_VISIBLE && activeTab === "b2b" && <B2BPage currentUser={currentUser} showToast={showToast} />}
         {activeTab === "stock" && (
           <>
-          <VitraTvCard currentUser={currentUser} showToast={showToast} />
           <StockPage
+            // "VitrA ürününü TV'de göster" artık stok sayfasında sağ üstteki
+            // düğmeyle açılıp kapanıyor (2026-12-13).
+            tvPanel={<VitraTvCard currentUser={currentUser} showToast={showToast} />}
             stockItems={stockItems}
             onSaved={setStockItems}
             depots={depots}
