@@ -2106,3 +2106,4 @@ td {
   .stockp-row { grid-template-columns: 44px minmax(0, 1fr) 110px 84px 130px; }
   .stockp-tags, .stockp-header > span:nth-child(3) { display: none; }
 }
+.stockp-barcode { margin-left: 0.4rem; vertical-align: -2px; color: var(--text-muted); }

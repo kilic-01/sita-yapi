@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { PencilIcon, TrashIcon } from "./icons.jsx";
-import { Search, Plus, ArrowLeftRight, Info, Airplay, History } from "lucide-react";
+import { Search, Plus, QrCode, ArrowLeftRight, Info, Airplay, History } from "lucide-react";
 import { EmptyStateIllustration } from "./illustrations.jsx";
 import Modal from "./Modal.jsx";
 import { isLowStock } from "../lib/format.js";
@@ -508,7 +508,14 @@ export default function StockPage({ stockItems, onSaved, depots = [], initialSea
           )}
         </div>
         <button type="button" className="stock-card-link stockp-name" title="Ürün kartını aç" onClick={() => setCardId(item.id)}>
-          <span className="stockp-code">{item.code}</span>
+          <span className="stockp-code">
+            {item.code}
+            {item.barcode && (
+              <QrCode size={14} strokeWidth={1.75} className="stockp-barcode" aria-label={`Barkod: ${item.barcode}`}>
+                <title>{`Barkod: ${item.barcode}`}</title>
+              </QrCode>
+            )}
+          </span>
           {item.name && <span className="stockp-desc">{item.name}</span>}
         </button>
         <div className="stockp-tags">
